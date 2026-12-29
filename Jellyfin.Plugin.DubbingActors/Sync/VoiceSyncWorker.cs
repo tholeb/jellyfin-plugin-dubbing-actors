@@ -64,18 +64,20 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
         }
     }
 
-    // Queued once; later changes only push the time back.
+    // Queued once; later changes only push the time back. Loops when the worker takes the item in between:
+    // writing the time without queueing would leave the item marked as queued forever.
     private void Enqueue(Guid id)
     {
         var now = clock.GetUtcNow();
-        if (_lastChange.TryAdd(id, now))
+        while (!_lastChange.TryAdd(id, now))
         {
-            _queue.Writer.TryWrite(id);
+            if (_lastChange.TryGetValue(id, out var previous) && _lastChange.TryUpdate(id, now, previous))
+            {
+                return;
+            }
         }
-        else
-        {
-            _lastChange[id] = now;
-        }
+
+        _queue.Writer.TryWrite(id);
     }
 
     private async Task WaitUntilSettledAsync(Guid id, CancellationToken cancellationToken)
