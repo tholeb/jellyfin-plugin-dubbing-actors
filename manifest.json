@@ -2,14 +2,14 @@
     {
         "guid": "370603f2-1a41-4560-a299-17d4726cd55b",
         "name": "Dubbing Actors",
-        "description": "Lists the French voice actors of films and series that are dubbed into French, in their own \"Voix fran\u00e7aises\" section. Credits come from French Wikipedia.\n",
-        "overview": "French voice actors for dubbed films and series",
+        "description": "Affiche les com\u00e9diens de doublage fran\u00e7ais des films et s\u00e9ries doubl\u00e9s en fran\u00e7ais, dans leur propre section \u00ab Voix fran\u00e7aises \u00bb. Les cr\u00e9dits viennent de Wikip\u00e9dia en fran\u00e7ais.\n",
+        "overview": "Les com\u00e9diens de doublage fran\u00e7ais de vos films et s\u00e9ries",
         "owner": "tholeb",
         "category": "Metadata",
         "versions": [
             {
                 "version": "1.1.1.0",
-                "changelog": "Fixes voice cards that were bigger than the cast cards with SleekFin.\n",
+                "changelog": "Corrige les cartes des voix, qui \u00e9taient plus grandes que celles des acteurs avec SleekFin.\n",
                 "targetAbi": "12.0.0.0",
                 "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.1.1.0/dubbing-actors_1.1.1.0.zip",
                 "checksum": "8c72591a187e98f37fb6e462cf682124",
@@ -17,7 +17,7 @@
             },
             {
                 "version": "1.1.0.0",
-                "changelog": "Voices follow the order of the cast and match SleekFin's cards. The settings page lists what was searched and what is waiting. Lookups wait longer when Wikipedia is busy, so fewer of them fail.\n",
+                "changelog": "Les voix suivent l'ordre des acteurs et ont le m\u00eame style que leurs cartes avec SleekFin. La page de r\u00e9glages indique ce qui a \u00e9t\u00e9 recherch\u00e9 et ce qui est en attente. Les recherches attendent plus longtemps quand Wikip\u00e9dia est surcharg\u00e9e : moins d'entre elles \u00e9chouent.\n",
                 "targetAbi": "12.0.0.0",
                 "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.1.0.0/dubbing-actors_1.1.0.0.zip",
                 "checksum": "a1805cbd04523189b455e56e339dc5e3",
@@ -25,7 +25,7 @@
             },
             {
                 "version": "1.0.0.0",
-                "changelog": "Rewritten for Jellyfin 12: finds voices for live-action films, checks that the film is dubbed, and shows voices in their own section.\n",
+                "changelog": "R\u00e9\u00e9criture pour Jellyfin 12 : trouve les voix des films en prises de vues r\u00e9elles, v\u00e9rifie que le film est doubl\u00e9 et affiche les voix dans leur propre section.\n",
                 "targetAbi": "12.0.0.0",
                 "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.0.0.0/dubbing-actors_1.0.0.0.zip",
                 "checksum": "c23b82da4b28c6b82597d17eb0dc0913",
@@ -33,7 +33,7 @@
             },
             {
                 "version": "0.0.0.1",
-                "changelog": "changelog\n",
+                "changelog": "Premi\u00e8re version.\n",
                 "targetAbi": "12.0.0.0",
                 "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/0.0.0.1/dubbingactors_0.0.0.1.zip",
                 "checksum": "75c0f49fa82fcf7d9f1fe7d4784d224e",

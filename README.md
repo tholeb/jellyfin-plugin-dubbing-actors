@@ -1,45 +1,45 @@
 # Dubbing Actors
 
-A Jellyfin plugin that lists the French voice actors of films and series dubbed into French, in their own "Voix françaises" section.
+Une extension Jellyfin qui affiche les comédiens de doublage français des films et séries doublés en français, dans leur propre section « Voix françaises ».
 
-![The Matrix in Jellyfin: the cast row, then a "Voix françaises" row naming each French voice actor](docs/images/voix-francaises.png)
+![Matrix dans Jellyfin : la rangée des acteurs, puis une rangée « Voix françaises » avec le nom de chaque comédien de doublage](docs/images/voix-francaises.png)
 
-*Test server without artwork access, so nobody has a photo here.*
+*Serveur de test sans accès aux images : personne n'a donc de photo ici.*
 
-## What it does
+## Ce qu'elle fait
 
-- Adds voices only to films and series that are **not originally French** and have a **French audio track**.
-- Reads the credits from French Wikipedia, for live-action films as well as animation. Only the dub made in France is used, not the Quebec one.
-- Shows who voices whom: *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*, in the same order as the cast.
-- Runs after Jellyfin adds or refreshes an item, and once a day for the whole library.
-- Matches the cast cards of the [SleekFin](https://github.com/varunaditya-plus/SleekFin) theme when it is installed.
-- Lists in its settings what was searched, what is being searched and what is waiting:
+- Ajoute les voix uniquement aux films et séries **dont la langue d'origine n'est pas le français** et qui ont une **piste audio française**.
+- Lit les crédits sur Wikipédia en français, pour les films en prises de vues réelles comme pour l'animation. Seul le doublage réalisé en France est pris en compte, pas celui du Québec.
+- Indique qui double qui : *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*, dans le même ordre que les acteurs.
+- S'exécute quand Jellyfin ajoute ou actualise un média, et une fois par jour pour toute la médiathèque.
+- Reprend le style des cartes d'acteurs du thème [SleekFin](https://github.com/varunaditya-plus/SleekFin) quand il est installé.
+- Liste dans ses réglages ce qui a été recherché, ce qui est en cours et ce qui est en attente :
 
-![The settings page during a run: one series searching, four items waiting](docs/images/settings.png)
+![La page de réglages pendant une recherche](docs/images/settings.png)
 
-## Install
+## Installation
 
-Jellyfin **12** is required.
+Jellyfin **12** est requis.
 
-1. In the dashboard, open the plugin repositories and add
+1. Dans le tableau de bord, ouvrez la gestion des dépôts d'extensions et ajoutez
    `https://raw.githubusercontent.com/tholeb/jellyfin-plugin-dubbing-actors/master/manifest.json`
-2. Install **Dubbing Actors** from the catalogue and restart Jellyfin.
-3. To fill in your existing library now, run the **Find French voices** scheduled task.
+2. Installez **Dubbing Actors** depuis le catalogue, puis redémarrez Jellyfin.
+3. Pour compléter tout de suite votre médiathèque, lancez la tâche planifiée **Rechercher les voix françaises**.
 
-Coming from 0.0.0.1? Uninstall it first: it was published under another plugin ID. Voices it added stay in the cast row until you refresh the film's metadata with "Replace all metadata".
+Vous venez de la version 0.0.0.1 ? Désinstallez-la d'abord : elle a été publiée sous un autre identifiant. Les voix qu'elle a ajoutées restent dans la rangée des acteurs jusqu'à ce que vous actualisiez les métadonnées du film avec « Remplacer toutes les métadonnées ».
 
-## Good to know
+## Bon à savoir
 
-- **Other apps.** The section title is only for the web client. Elsewhere, voices are ordinary guest stars.
-- **Jellyfin's files are not changed.** The plugin adds one script to the web page as it is served. If a Jellyfin update breaks it, voices go back under "Guest Stars". You can also turn the title off in the plugin's settings.
-- **Real guest stars.** If an item has both guest stars and voices, the row keeps Jellyfin's title.
-- **Photos.** A voice actor has one only if Jellyfin already knows them.
-- **First run.** Wikipedia limits how fast it can be asked, so a large library takes a while. The log says when the plugin is waiting.
-- **Missing or wrong voices** usually mean the Wikipedia article lacks them. Fix the article, then use "Forget saved credits" in the settings and run the task again.
+- **Autres applications.** Le titre de la section n'existe que dans le client web. Ailleurs, les voix sont de simples invités vedettes.
+- **Les fichiers de Jellyfin ne sont pas modifiés.** L'extension ajoute un script à la page web au moment où elle est servie. Si une mise à jour de Jellyfin l'empêche de fonctionner, les voix reviennent sous « Invités vedettes ». Vous pouvez aussi désactiver le titre dans les réglages de l'extension.
+- **Vrais invités.** Si un média a à la fois des invités vedettes et des voix, la rangée garde le titre de Jellyfin.
+- **Photos.** Un comédien de doublage n'a une photo que si Jellyfin le connaît déjà.
+- **Première exécution.** Wikipédia limite le rythme des requêtes : une grande médiathèque prend donc du temps. Le journal indique quand l'extension attend.
+- **Voix manquantes ou erronées.** Le plus souvent, l'article de Wikipédia ne les contient pas. Corrigez l'article, utilisez « Effacer les crédits enregistrés » dans les réglages, puis relancez la tâche.
 
-## Develop
+## Développement
 
-You need the .NET 10 SDK, and Node 22 or later for the web tests.
+Il faut le SDK .NET 10, et Node 22 ou plus récent pour les tests web. Le code, les commentaires et les journaux sont en anglais.
 
 ```bash
 dotnet test
@@ -49,13 +49,13 @@ dotnet test
 cd tests/web && npm ci && npm test
 ```
 
-| Folder | Role |
+| Dossier | Rôle |
 |---|---|
-| `Voices/` | Finds voices and turns them into Jellyfin people |
-| `Sync/` | Decides when, and writes only what changed |
-| `Web/` | The section script, how it reaches the page, and the settings page |
+| `Voices/` | Trouve les voix et les transforme en personnes Jellyfin |
+| `Sync/` | Décide quand agir, et n'écrit que ce qui a changé |
+| `Web/` | Le script de la section, son ajout à la page et la page de réglages |
 
-The [design](docs/superpowers/specs/2026-12-29-french-voices-design.md) explains the choices and the vocabulary.
+Le [document de conception](docs/superpowers/specs/2026-12-29-french-voices-design.md) (en anglais) explique les choix et le vocabulaire.
 
 ## Licence
 
