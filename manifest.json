@@ -2,11 +2,19 @@
     {
         "guid": "370603f2-1a41-4560-a299-17d4726cd55b",
         "name": "Dubbing Actors",
-        "description": "Lists the French voice actors of films and series that are dubbed into French, in their own \"Voix françaises\" section. Credits come from French Wikipedia.\n",
+        "description": "Lists the French voice actors of films and series that are dubbed into French, in their own \"Voix fran\u00e7aises\" section. Credits come from French Wikipedia.\n",
         "overview": "French voice actors for dubbed films and series",
         "owner": "tholeb",
         "category": "Metadata",
         "versions": [
+            {
+                "version": "1.0.0.0",
+                "changelog": "Rewritten for Jellyfin 12: finds voices for live-action films, checks that the film is dubbed, and shows voices in their own section.\n",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/0.0.2.0/dubbing-actors_1.0.0.0.zip",
+                "checksum": "98199667a0de9eeff8fc015d9174a86f",
+                "timestamp": "2026-12-29T17:17:14Z"
+            },
             {
                 "version": "0.0.0.1",
                 "changelog": "changelog\n",
