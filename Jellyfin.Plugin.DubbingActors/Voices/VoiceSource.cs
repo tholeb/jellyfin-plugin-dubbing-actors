@@ -24,7 +24,7 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
 {
     private const int Attempts = 3;
     private static readonly TimeSpan _spacing = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan _defaultDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _shortestDelay = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _longestWait = TimeSpan.FromMinutes(2);
 
     // Wikimedia asks clients to send one request at a time.
@@ -146,7 +146,7 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
     // How long a busy server wants us to wait, or null when it is not busy.
     private static TimeSpan? BusyDelay(HttpResponseMessage response)
         => response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable
-            ? response.Headers.RetryAfter?.Delta ?? _defaultDelay
+            ? TimeSpan.FromTicks(Math.Max(_shortestDelay.Ticks, response.Headers.RetryAfter?.Delta?.Ticks ?? 0))
             : null;
 
     private Task WaitForTurnAsync(CancellationToken cancellationToken)

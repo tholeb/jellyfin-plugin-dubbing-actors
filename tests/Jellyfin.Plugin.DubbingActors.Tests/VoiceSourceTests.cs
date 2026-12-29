@@ -151,6 +151,19 @@ public sealed class VoiceSourceTests : IDisposable
         Assert.Equal([TimeSpan.FromSeconds(10)], _clock.Waits);
     }
 
+    // Wikipedia may ask for 1 second again and again, which would use up every attempt at once.
+    [Fact]
+    public async Task WaitsLongerThanAVeryShortRetryAfter()
+    {
+        var busy = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        busy.Headers.RetryAfter = new(TimeSpan.FromSeconds(1));
+        _web.Answer(busy, Wikidata(null));
+
+        await Find(MediaKind.Movie, 603);
+
+        Assert.Equal([TimeSpan.FromSeconds(10)], _clock.Waits);
+    }
+
     [Fact]
     public async Task FailsWhenARequestTimesOut()
     {
