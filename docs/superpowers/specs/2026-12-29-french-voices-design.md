@@ -35,7 +35,7 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
    - the same with `{{VF}}` for `VF`, or `; VQ : ...` after it
    - `* [[Richard Darbois]] : Buzz l'Éclair` under a "Voix françaises" heading
    `VF et VQ : elle-même` means the actor dubs themself: credit the original actor.
-3. **How they are stored.** As `GuestStar` people, role `Neo (voix de Keanu Reeves)`, or
+3. **How they are stored.** As `GuestStar` people, role `Neo (voix de Keanu Reeves)` (`voix d'` before a vowel), or
    `Woody (voix française)` when there is no original actor. That type plus that suffix identifies
    the plugin's own credits, so no separate ownership record exists.
 4. **Sync.** New people = existing people without the plugin's credits + current voices. Same input
