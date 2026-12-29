@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using MediaBrowser.Common.Net;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.DubbingActors.Voices;
+
+/// <summary>
+/// Finds French voices: Wikidata gives the French article of a TMDb ID, Wikipedia gives its credits.
+/// </summary>
+/// <param name="httpClientFactory">Creates HTTP clients.</param>
+/// <param name="cache">Remembers earlier lookups.</param>
+/// <param name="clock">The time source.</param>
+/// <param name="logger">The logger.</param>
+public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, VoiceCache cache, TimeProvider clock, ILogger<VoiceSource> logger) : IDisposable
+{
+    private const int Attempts = 3;
+    private static readonly TimeSpan _spacing = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _defaultDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _longestWait = TimeSpan.FromMinutes(2);
+
+    // Wikimedia asks clients to send one request at a time.
+    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private DateTimeOffset _nextRequest = DateTimeOffset.MinValue;
+
+    /// <inheritdoc />
+    public void Dispose() => _oneAtATime.Dispose();
+
+    /// <summary>
+    /// Finds the French voices of a film or series.
+    /// </summary>
+    /// <param name="kind">The kind of media.</param>
+    /// <param name="tmdbId">Its TMDb ID.</param>
+    /// <param name="cancellationToken">Stops the lookup.</param>
+    /// <returns>The voices, or null when the lookup failed and says nothing about them.</returns>
+    public async Task<IReadOnlyList<Voice>?> FindAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
+    {
+        await _oneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (cache.Get(kind, tmdbId) is { } known)
+            {
+                return known;
+            }
+
+            var article = await FindArticleAsync(kind, tmdbId, cancellationToken).ConfigureAwait(false);
+            var voices = article is null
+                ? []
+                : WikitextParser.Parse(await ReadArticleAsync(article, cancellationToken).ConfigureAwait(false));
+            cache.Set(kind, tmdbId, voices);
+            LogFound(voices.Count, kind, tmdbId, article);
+            return voices;
+        }
+        catch (Exception exception) when (IsLookupFailure(exception, cancellationToken))
+        {
+            LogFailed(exception, kind, tmdbId);
+            return null;
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
+    // Network trouble, a timeout, or an answer that does not have the expected shape.
+    private static bool IsLookupFailure(Exception exception, CancellationToken cancellationToken)
+        => exception is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or RegexMatchTimeoutException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+
+    private async Task<string?> FindArticleAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
+    {
+        var property = kind == MediaKind.Movie ? "P4947" : "P4983";
+        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId}\". ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} LIMIT 1";
+        using var answer = await GetAsync($"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}", cancellationToken).ConfigureAwait(false);
+
+        var url = answer.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
+            .Select(binding => binding.GetProperty("article").GetProperty("value").GetString())
+            .FirstOrDefault();
+        return url is null ? null : Uri.UnescapeDataString(url.Split("/wiki/")[^1]);
+    }
+
+    private async Task<string> ReadArticleAsync(string title, CancellationToken cancellationToken)
+    {
+        using var answer = await GetAsync($"https://fr.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&redirects=1&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}", cancellationToken).ConfigureAwait(false);
+
+        var page = answer.RootElement.GetProperty("query").GetProperty("pages").EnumerateArray().First();
+        return page.TryGetProperty("revisions", out var revisions)
+            ? revisions.EnumerateArray().First().GetProperty("slots").GetProperty("main").GetProperty("content").GetString() ?? string.Empty
+            : string.Empty;
+    }
+
+    private async Task<JsonDocument> GetAsync(string url, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            await WaitForTurnAsync(cancellationToken).ConfigureAwait(false);
+            using var client = httpClientFactory.CreateClient(NamedClient.Default);
+            using var response = await client.GetAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
+            _nextRequest = clock.GetUtcNow() + _spacing;
+
+            if (BusyDelay(response) is { } delay)
+            {
+                _nextRequest = clock.GetUtcNow() + delay;
+                if (attempt < Attempts)
+                {
+                    continue;
+                }
+            }
+
+            response.EnsureSuccessStatusCode();
+            return JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        }
+    }
+
+    // How long a busy server wants us to wait, or null when it is not busy.
+    private TimeSpan? BusyDelay(HttpResponseMessage response)
+    {
+        if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
+        {
+            return null;
+        }
+
+        var header = response.Headers.RetryAfter;
+        return header?.Delta ?? (header?.Date - clock.GetUtcNow()) ?? _defaultDelay;
+    }
+
+    private Task WaitForTurnAsync(CancellationToken cancellationToken)
+    {
+        var wait = _nextRequest - clock.GetUtcNow();
+        if (wait > _longestWait)
+        {
+            throw new HttpRequestException($"The server asked not to be called before {_nextRequest:u}.");
+        }
+
+        return wait > TimeSpan.Zero ? Task.Delay(wait, clock, cancellationToken) : Task.CompletedTask;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Found {Count} French voices for {Kind} {TmdbId} in article {Article}")]
+    private partial void LogFound(int count, MediaKind kind, int tmdbId, string? article);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not look up French voices for {Kind} {TmdbId}, will try again later")]
+    private partial void LogFailed(Exception exception, MediaKind kind, int tmdbId);
+}

@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Jellyfin.Data.Enums;
+using MediaBrowser.Controller.Entities;
+
+namespace Jellyfin.Plugin.DubbingActors.Voices;
+
+/// <summary>
+/// Stores voices as Jellyfin guest stars, which the web client shows in a row of their own.
+/// </summary>
+public static partial class VoiceCredits
+{
+    /// <summary>
+    /// Replaces the voices among an item's people.
+    /// </summary>
+    /// <param name="existing">The item's people.</param>
+    /// <param name="voices">The voices it should have.</param>
+    /// <returns>Everyone else in their order, then the voices.</returns>
+    public static IReadOnlyList<PersonInfo> Merge(IReadOnlyList<PersonInfo> existing, IReadOnlyList<Voice> voices)
+        => [.. existing.Where(person => !IsVoice(person)), .. voices.Select(ToPerson)];
+
+    private static PersonInfo ToPerson(Voice voice)
+    {
+        var suffix = voice.OriginalActor is null ? "(voix française)" : $"(voix de {voice.OriginalActor})";
+        return new PersonInfo
+        {
+            Name = voice.Actor,
+            Role = $"{voice.Character} {suffix}".TrimStart(),
+            Type = PersonKind.GuestStar
+        };
+    }
+
+    private static bool IsVoice(PersonInfo person)
+        => person.Type == PersonKind.GuestStar && VoiceRoleRegex().IsMatch(person.Role ?? string.Empty);
+
+    // Web/voiceSection.js recognises voices by the same suffix.
+    [GeneratedRegex(@"\(voix (?:de .+|française)\)$", RegexOptions.None, 1000)]
+    private static partial Regex VoiceRoleRegex();
+}

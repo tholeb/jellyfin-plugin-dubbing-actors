@@ -1,0 +1,221 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Jellyfin.Plugin.DubbingActors.Voices;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+
+namespace Jellyfin.Plugin.DubbingActors.Tests;
+
+public sealed class VoiceSourceTests : IDisposable
+{
+    private const string Matrix = "* [[Keanu Reeves]] {{Doublage|VF=Jean-Pierre Michaël}} : Neo";
+    private static readonly Voice _neo = new("Jean-Pierre Michaël", "Neo", "Keanu Reeves");
+
+    private readonly string _file = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private readonly FakeClock _clock = new();
+    private readonly FakeWeb _web = new();
+
+    public void Dispose() => File.Delete(_file);
+
+    [Fact]
+    public async Task ReadsTheFrenchArticleOfAMovie()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/Matrix_%28film%29"), Wikipedia(Matrix));
+
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+        Assert.Contains("wdt:P4947 \"603\"", _web.Requests[0], StringComparison.Ordinal);
+        Assert.Contains("titles=Matrix_(film)", _web.Requests[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LooksUpSeriesByTheirOwnProperty()
+    {
+        _web.Answer(Wikidata(null));
+
+        Assert.Empty((await Find(MediaKind.Series, 603))!);
+        Assert.Contains("wdt:P4983 \"603\"", _web.Requests.Single(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReturnsNoVoicesForAMissingPage()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Json("""{"query":{"pages":[{"title":"X","missing":true}]}}"""));
+
+        Assert.Empty((await Find(MediaKind.Movie, 1))!);
+    }
+
+    [Fact]
+    public async Task RemembersVoicesAcrossRestartsFor30Days()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+        await Find(MediaKind.Movie, 603);
+
+        _clock.Now += TimeSpan.FromDays(29);
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+        Assert.Equal(2, _web.Requests.Count);
+
+        _clock.Now += TimeSpan.FromDays(2);
+        _web.Answer(Wikidata(null));
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+    }
+
+    [Fact]
+    public async Task RemembersAnEmptyAnswerFor7Days()
+    {
+        _web.Answer(Wikidata(null));
+        await Find(MediaKind.Movie, 603);
+
+        _clock.Now += TimeSpan.FromDays(6);
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+
+        _clock.Now += TimeSpan.FromDays(2);
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+    }
+
+    [Fact]
+    public async Task KeepsMoviesAndSeriesWithTheSameIdApart()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix), Wikidata(null));
+
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+        Assert.Empty((await Find(MediaKind.Series, 603))!);
+    }
+
+    [Fact]
+    public async Task WaitsAsLongAsTheServerAsks()
+    {
+        _web.Answer(Busy(27), Wikidata(null));
+
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+        Assert.Contains(TimeSpan.FromSeconds(27), _clock.Waits);
+    }
+
+    [Fact]
+    public async Task GivesUpWhenAskedToWaitTooLong()
+    {
+        _web.Answer(Busy(3600));
+        using var source = Source();
+
+        Assert.Null(await source.FindAsync(MediaKind.Movie, 603, CancellationToken.None));
+        Assert.Null(await source.FindAsync(MediaKind.Movie, 604, CancellationToken.None));
+
+        Assert.Single(_web.Requests); // The second film does not disturb a server that said to come back later.
+        Assert.Empty(_clock.Waits);
+
+        _clock.Now += TimeSpan.FromHours(1);
+        _web.Answer(Wikidata(null));
+        Assert.Empty((await source.FindAsync(MediaKind.Movie, 604, CancellationToken.None))!);
+    }
+
+    [Fact]
+    public async Task FailsWithoutRememberingWhenTheServerStaysBusy()
+    {
+        _web.Answer(Busy(1), Busy(1), Busy(1));
+        Assert.Null(await Find(MediaKind.Movie, 603));
+
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public async Task FailsOnAnUnexpectedAnswer(string body)
+    {
+        _web.Answer(Json(body));
+
+        Assert.Null(await Find(MediaKind.Movie, 603));
+    }
+
+    [Fact]
+    public async Task FailsWhenTheNetworkIsDown()
+    {
+        Assert.Null(await Find(MediaKind.Movie, 603)); // Nothing queued: the fake throws HttpRequestException.
+    }
+
+    [Fact]
+    public async Task StopsWhenCancelled()
+    {
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Source().FindAsync(MediaKind.Movie, 603, cancelled.Token));
+    }
+
+    [Fact]
+    public async Task SpacesRequestsOneSecondApart()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+
+        await Find(MediaKind.Movie, 603);
+
+        Assert.Equal([TimeSpan.FromSeconds(1)], _clock.Waits);
+    }
+
+    [Fact]
+    public async Task TreatsACorruptCacheAsEmpty()
+    {
+        await File.WriteAllTextAsync(_file, "{ broken");
+        _web.Answer(Wikidata(null));
+
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+    }
+
+    [Fact]
+    public async Task AsksAgainOnceTheCacheIsCleared()
+    {
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix), Wikidata(null));
+        await Find(MediaKind.Movie, 603);
+
+        new VoiceCache(_file, _clock).Clear();
+
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+    }
+
+    // A new source each time, as after a server restart.
+    private Task<IReadOnlyList<Voice>?> Find(MediaKind kind, int id) => Source().FindAsync(kind, id, CancellationToken.None);
+
+    private VoiceSource Source()
+    {
+        var factory = Substitute.For<IHttpClientFactory>();
+        factory.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_web, disposeHandler: false));
+        return new VoiceSource(factory, new VoiceCache(_file, _clock), _clock, NullLogger<VoiceSource>.Instance);
+    }
+
+    private static HttpResponseMessage Wikidata(string? article) => Json(JsonSerializer.Serialize(new
+    {
+        results = new { bindings = article is null ? [] : new[] { new { article = new { value = article } } } }
+    }));
+
+    private static HttpResponseMessage Wikipedia(string wikitext) => Json(JsonSerializer.Serialize(new
+    {
+        query = new { pages = new[] { new { revisions = new[] { new { slots = new { main = new { content = wikitext } } } } } } }
+    }));
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+
+    private static HttpResponseMessage Busy(int seconds)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+        return response;
+    }
+
+    private sealed class FakeWeb : HttpMessageHandler
+    {
+        private readonly Queue<HttpResponseMessage> _answers = new();
+
+        public List<string> Requests { get; } = [];
+
+        public void Answer(params HttpResponseMessage[] answers) => Array.ForEach(answers, _answers.Enqueue);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(Uri.UnescapeDataString(request.RequestUri!.AbsoluteUri));
+            return _answers.TryDequeue(out var answer) ? Task.FromResult(answer) : throw new HttpRequestException("offline");
+        }
+    }
+}
