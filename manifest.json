@@ -11,9 +11,9 @@
                 "version": "1.0.0.0",
                 "changelog": "Rewritten for Jellyfin 12: finds voices for live-action films, checks that the film is dubbed, and shows voices in their own section.\n",
                 "targetAbi": "12.0.0.0",
-                "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/0.0.2.0/dubbing-actors_1.0.0.0.zip",
-                "checksum": "98199667a0de9eeff8fc015d9174a86f",
-                "timestamp": "2026-12-29T17:17:14Z"
+                "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.0.0.0/dubbing-actors_1.0.0.0.zip",
+                "checksum": "c23b82da4b28c6b82597d17eb0dc0913",
+                "timestamp": "2026-12-29T17:46:28Z"
             },
             {
                 "version": "0.0.0.1",
