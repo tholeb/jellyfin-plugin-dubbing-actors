@@ -21,13 +21,13 @@ namespace Jellyfin.Plugin.DubbingActors.Sync;
 public sealed partial class VoiceSyncTask(ILibraryManager libraryManager, VoiceSync sync, WaitingItems waiting, ILogger<VoiceSyncTask> logger) : IScheduledTask
 {
     /// <inheritdoc />
-    public string Name => "Find French voices";
+    public string Name => "Rechercher les voix françaises";
 
     /// <inheritdoc />
     public string Key => "DubbingActorsVoiceSync";
 
     /// <inheritdoc />
-    public string Description => "Adds the French voice actors to films and series dubbed into French.";
+    public string Description => "Ajoute les comédiens de doublage français aux films et séries doublés en français.";
 
     /// <inheritdoc />
     public string Category => "Dubbing Actors";
