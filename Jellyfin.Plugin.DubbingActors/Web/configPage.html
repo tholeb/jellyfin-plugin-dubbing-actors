@@ -1,91 +1,60 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-</head>
-<body>
-    <div id="DubbingActorsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage dubbing-actors-plugin">
-        <div data-role="content">
-            <div class="content-primary">
-                <div id="dubbingActorsAppRoot"></div>
-            </div>
+<div id="DubbingActorsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h1>Dubbing Actors</h1>
+            <p>Adds the French voice actors to films and series that are dubbed into French. Credits come from French Wikipedia.</p>
+            <form id="DubbingActorsConfigForm">
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="ShowSection" type="checkbox" is="emby-checkbox" />
+                        <span>Title the section "Voix françaises" in the web client</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">When off, voices appear under Jellyfin's own "Guest Stars" title. Reload the page to see the change.</div>
+                </div>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+            </form>
+            <h2>Credits</h2>
+            <p>Credits are kept for 30 days. Forget them to pick up a recent Wikipedia edit, then run the "Find French voices" scheduled task.</p>
+            <button is="emby-button" type="button" id="ClearCache" class="raised block"><span>Forget saved credits</span></button>
         </div>
-
-        <style>
-            .dubbing-actors-plugin .da-header {
-                font-size: 2em;
-                margin-bottom: 20px;
-                color: var(--theme-text-color, #fff);
-            }
-            .dubbing-actors-plugin .da-section {
-                background: var(--theme-background-color, #1f1f1f);
-                padding: 20px;
-                border-radius: 8px;
-                margin-bottom: 20px;
-                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            }
-            .dubbing-actors-plugin .da-form-row {
-                margin-bottom: 15px;
-            }
-            .dubbing-actors-plugin label {
-                display: block;
-                margin-bottom: 5px;
-                font-weight: bold;
-            }
-            .dubbing-actors-plugin input {
-                width: 100%;
-                padding: 10px;
-                background: var(--theme-background-color, #333);
-                color: var(--theme-text-color, #fff);
-                border: 1px solid #555;
-                border-radius: 4px;
-            }
-            .dubbing-actors-plugin button {
-                padding: 10px 20px;
-                background: var(--theme-primary-color, #00a4dc);
-                color: #fff;
-                border: none;
-                border-radius: 4px;
-                cursor: pointer;
-            }
-            .dubbing-actors-plugin button:hover {
-                filter: brightness(1.2);
-            }
-            .dubbing-actors-plugin .da-danger {
-                background: #dc3545;
-            }
-            .dubbing-actors-plugin .da-cache-table {
-                width: 100%;
-                border-collapse: collapse;
-                margin-top: 10px;
-            }
-            .dubbing-actors-plugin .da-cache-table th, .dubbing-actors-plugin .da-cache-table td {
-                padding: 10px;
-                border-bottom: 1px solid #444;
-                text-align: left;
-            }
-        </style>
-
-        <script>
-            document.querySelector('.dubbing-actors-plugin').addEventListener('pageshow', function(e) {
-                var page = e.target;
-                var appRoot = page.querySelector('#dubbingActorsAppRoot');
-                
-                if (!window.renderDubbingActorsApp) {
-                    var script = document.createElement('script');
-                    script.type = 'module';
-                    script.src = window.ApiClient.getUrl('DubbingActors/Cache/Script');
-                    script.onload = function() {
-                        if (window.renderDubbingActorsApp) {
-                            window.renderDubbingActorsApp(appRoot);
-                        }
-                    };
-                    document.body.appendChild(script);
-                } else {
-                    window.renderDubbingActorsApp(appRoot);
-                }
-            });
-        </script>
     </div>
-</body>
-</html>
+    <script>
+        (() => {
+            const pluginId = '370603f2-1a41-4560-a299-17d4726cd55b';
+            const page = document.querySelector('#DubbingActorsConfigPage');
+            const showSection = page.querySelector('#ShowSection');
+
+            // Jellyfin's own message for a failed request, instead of a page that stays busy.
+            const run = async action => {
+                Dashboard.showLoadingMsg();
+                try {
+                    await action();
+                } catch (error) {
+                    console.error('Dubbing Actors:', error);
+                    Dashboard.alert('The server could not do that. Its log has the details.');
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            };
+
+            page.addEventListener('pageshow', () => run(async () => {
+                const config = await ApiClient.getPluginConfiguration(pluginId);
+                showSection.checked = config.ShowSection;
+            }));
+
+            page.querySelector('#DubbingActorsConfigForm').addEventListener('submit', event => {
+                event.preventDefault();
+                run(async () => {
+                    const config = await ApiClient.getPluginConfiguration(pluginId);
+                    config.ShowSection = showSection.checked;
+                    Dashboard.processPluginConfigurationUpdateResult(await ApiClient.updatePluginConfiguration(pluginId, config));
+                });
+            });
+
+            page.querySelector('#ClearCache').addEventListener('click', () => run(async () => {
+                await ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('DubbingActors/Cache') });
+                Dashboard.alert('Saved credits forgotten.');
+            }));
+        })();
+    </script>
+</div>

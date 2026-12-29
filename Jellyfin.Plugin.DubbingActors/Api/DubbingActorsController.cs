@@ -1,67 +1,42 @@
-using System.Collections.Generic;
-using System.Net.Http;
-using System.Threading.Tasks;
-using Jellyfin.Plugin.DubbingActors.Models;
-using Jellyfin.Plugin.DubbingActors.Services;
-using MediaBrowser.Common.Configuration;
+using System.Net.Mime;
+using Jellyfin.Plugin.DubbingActors.Voices;
+using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.DubbingActors.Api;
 
+/// <summary>
+/// Serves the section script and the settings page's actions.
+/// </summary>
+/// <param name="cache">The remembered lookups.</param>
 [ApiController]
-[Route("DubbingActors/Cache")]
-[Authorize]
-public class DubbingActorsController : ControllerBase
+[Route("DubbingActors")]
+public sealed class DubbingActorsController(VoiceCache cache) : ControllerBase
 {
-    private readonly WikidataService _wikidataService;
+    /// <summary>
+    /// Gets the script that titles the French voices section. Public, like the page that loads it.
+    /// </summary>
+    /// <returns>The script.</returns>
+    [HttpGet("section.js")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult GetSectionScript()
+        => File(
+            typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin), "Web.voiceSection.js")!,
+            MediaTypeNames.Text.JavaScript + "; charset=utf-8");
 
-    public DubbingActorsController(IHttpClientFactory httpClientFactory, ILogger<WikidataService> logger, IApplicationPaths appPaths)
+    /// <summary>
+    /// Forgets every lookup, so the next sync asks Wikipedia again.
+    /// </summary>
+    /// <returns>Nothing.</returns>
+    [HttpDelete("Cache")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public ActionResult ClearCache()
     {
-        _wikidataService = new WikidataService(httpClientFactory, logger, appPaths);
-    }
-
-    [HttpGet]
-    public ActionResult GetCache()
-    {
-        var summaries = System.Linq.Enumerable.Select(_wikidataService.GetAllCachedData(), c => new {
-            c.TmdbId,
-            c.ArticleTitle,
-            ItemType = c.ItemType ?? "Unknown",
-            CastCount = c.Cast != null ? c.Cast.Count : 0,
-            c.Scraped
-        });
-        return Ok(summaries);
-    }
-
-    [HttpGet("{tmdbId}")]
-    public ActionResult<CachedDubbingData> GetCacheItem(string tmdbId)
-    {
-        var item = System.Linq.Enumerable.FirstOrDefault(_wikidataService.GetAllCachedData(), c => c.TmdbId == tmdbId);
-        if (item == null) return NotFound();
-        return Ok(item);
-    }
-
-    [HttpDelete("{tmdbId}")]
-    public async Task<ActionResult> DeleteCacheItem(string tmdbId)
-    {
-        await _wikidataService.DeleteCachedDataAsync(tmdbId).ConfigureAwait(false);
+        cache.Clear();
         return NoContent();
-    }
-
-    [HttpGet("Script")]
-    [AllowAnonymous] // Scripts should be accessible without auth to load in the config page easily
-    public ActionResult GetConfigScript()
-    {
-        var assembly = typeof(DubbingActorsController).Assembly;
-        using var stream = assembly.GetManifestResourceStream("Jellyfin.Plugin.DubbingActors.Web.configPage.js");
-        if (stream == null)
-        {
-            return NotFound();
-        }
-        using var reader = new System.IO.StreamReader(stream);
-        var script = reader.ReadToEnd();
-        return Content(script, "application/javascript");
     }
 }

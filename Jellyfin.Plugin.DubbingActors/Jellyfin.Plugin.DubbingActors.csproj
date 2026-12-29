@@ -1,28 +1,21 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
     <RootNamespace>Jellyfin.Plugin.DubbingActors</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-
-    <Nullable>enable</Nullable>
     <AnalysisMode>AllEnabledByDefault</AnalysisMode>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Jellyfin.Controller" Version="10.9.11">
-      <ExcludeAssets>runtime</ExcludeAssets>
-    </PackageReference>
-    <PackageReference Include="Jellyfin.Model" Version="10.11.5">
-      <ExcludeAssets>runtime</ExcludeAssets>
-    </PackageReference>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" ExcludeAssets="runtime" />
   </ItemGroup>
 
-
-
   <ItemGroup>
-    <None Remove="Web/**/*.*" />
-    <EmbeddedResource Include="Web/**/*.*" />
+    <EmbeddedResource Include="Web/voiceSection.js" />
+    <EmbeddedResource Include="Web/configPage.html" />
+    <InternalsVisibleTo Include="Jellyfin.Plugin.DubbingActors.Tests" />
   </ItemGroup>
 
 </Project>

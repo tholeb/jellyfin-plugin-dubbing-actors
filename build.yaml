@@ -1,16 +1,17 @@
 ---
-name: "DubbingActors"
-guid: "eb5d7894-8eef-4b36-aa6f-5d124e828ce1"
-version: "0.0.0.1"
-targetAbi: "10.11.0.0,10.12.0.0"
-framework: "net9.0"
-overview: "Short description about your plugin"
+name: "Dubbing Actors"
+guid: "370603f2-1a41-4560-a299-17d4726cd55b"
+version: "1.0.0.0"
+targetAbi: "12.0.0.0"
+framework: "net10.0"
+overview: "French voice actors for dubbed films and series"
 description: >
-  This is a longer description that can span more than one
-  line and include details about your plugin.
-category: "General"
-owner: "jellyfin"
+  Lists the French voice actors of films and series that are dubbed into French,
+  in their own "Voix françaises" section. Credits come from French Wikipedia.
+category: "Metadata"
+owner: "tholeb"
 artifacts:
 - "Jellyfin.Plugin.DubbingActors.dll"
 changelog: >
-  changelog
+  Rewritten for Jellyfin 12: finds voices for live-action films, checks that the
+  film is dubbed, and shows voices in their own section.
