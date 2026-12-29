@@ -1,27 +1,27 @@
-<div id="DubbingActorsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+<div id="DubbingActorsConfigPage" lang="fr" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
     <div data-role="content">
         <div class="content-primary">
             <h1>Dubbing Actors</h1>
-            <p>Adds the French voice actors to films and series that are dubbed into French. Credits come from French Wikipedia.</p>
+            <p>Ajoute les comédiens de doublage français aux films et séries doublés en français. Les crédits viennent de Wikipédia en français.</p>
             <form id="DubbingActorsConfigForm">
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label class="emby-checkbox-label">
                         <input id="ShowSection" type="checkbox" is="emby-checkbox" />
-                        <span>Title the section "Voix françaises" in the web client</span>
+                        <span>Afficher le titre « Voix françaises » dans le client web</span>
                     </label>
-                    <div class="fieldDescription checkboxFieldDescription">When off, voices appear under Jellyfin's own "Guest Stars" title. Reload the page to see the change.</div>
+                    <div class="fieldDescription checkboxFieldDescription">Si cette option est désactivée, les voix apparaissent sous le titre « Invités vedettes » de Jellyfin. Rechargez la page pour voir le changement.</div>
                 </div>
-                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Sauvegarder</span></button>
             </form>
-            <h2>Credits</h2>
-            <p>Credits are kept for 30 days. Forget them to pick up a recent Wikipedia edit, then run the "Find French voices" scheduled task.</p>
-            <button is="emby-button" type="button" id="ClearCache" class="raised block"><span>Forget saved credits</span></button>
-            <h2>Media</h2>
-            <p>Films and series whose voices were searched on Wikipedia, and those still to be checked. Media that isn't dubbed into French is not searched, so it isn't listed.</p>
+            <h2>Crédits</h2>
+            <p>Les crédits sont conservés 30 jours. Pour prendre en compte une modification récente de Wikipédia, effacez-les, puis lancez la tâche planifiée « Rechercher les voix françaises ».</p>
+            <button is="emby-button" type="button" id="ClearCache" class="raised block"><span>Effacer les crédits enregistrés</span></button>
+            <h2>Médias</h2>
+            <p>Films et séries dont les voix ont été recherchées sur Wikipédia, et ceux qui restent à vérifier. Les médias qui ne sont pas doublés en français ne sont pas recherchés et n'apparaissent donc pas ici.</p>
             <p id="MediaSummary" role="status"></p>
             <div id="MediaScroller" style="max-height: 60vh; overflow: auto;" hidden>
                 <table style="width: 100%; border-collapse: collapse; text-align: start;">
-                    <thead><tr><th scope="col" align="left">Title</th><th scope="col" align="left">Status</th><th scope="col" align="left">Last searched</th></tr></thead>
+                    <thead><tr><th scope="col" align="left">Titre</th><th scope="col" align="left">État</th><th scope="col" align="left">Dernière recherche</th></tr></thead>
                     <tbody id="MediaRows"></tbody>
                 </table>
             </div>
@@ -40,7 +40,7 @@
                     await action();
                 } catch (error) {
                     console.error('Dubbing Actors:', error);
-                    Dashboard.alert('The server could not do that. Its log has the details.');
+                    Dashboard.alert('Le serveur n\'a pas pu effectuer cette action. Les détails sont dans son journal.');
                 } finally {
                     Dashboard.hideLoadingMsg();
                 }
@@ -49,13 +49,13 @@
             // No template strings on this page: Jellyfin takes a dollar sign with braces for a translation key.
             // In the order they are listed.
             const states = {
-                Searching: () => 'Searching now',
-                Waiting: () => 'Waiting',
-                Failed: () => 'Search failed, will try again',
-                Found: media => media.Voices + (media.Voices === 1 ? ' voice' : ' voices'),
-                NotFound: () => 'No French voices listed'
+                Searching: () => 'Recherche en cours',
+                Waiting: () => 'En attente',
+                Failed: () => 'Échec de la recherche, nouvel essai prévu',
+                Found: media => media.Voices + ' voix',
+                NotFound: () => 'Aucune voix française indiquée'
             };
-            const summaries = { Searching: 'searching', Waiting: 'waiting', Failed: 'failed', Found: 'with voices', NotFound: 'without voices' };
+            const summaries = { Searching: 'en cours', Waiting: 'en attente', Failed: 'en échec', Found: 'avec voix', NotFound: 'sans voix' };
             const order = Object.keys(states);
 
             const mediaRow = media => {
@@ -63,7 +63,7 @@
                 link.href = '#/details?id=' + media.Id + '&serverId=' + ApiClient.serverId();
                 link.className = 'button-link';
                 link.textContent = media.Name + (media.Year ? ' (' + media.Year + ')' : '');
-                const searched = media.SearchedAt ? new Date(media.SearchedAt).toLocaleString() : '';
+                const searched = media.SearchedAt ? new Date(media.SearchedAt).toLocaleString('fr') : '';
                 const row = document.createElement('tr');
                 for (const content of [link, states[media.State](media), searched]) {
                     const cell = document.createElement('td');
@@ -78,12 +78,12 @@
                 const list = await ApiClient.getJSON(ApiClient.getUrl('DubbingActors/Media'));
                 list.sort((a, b) => order.indexOf(a.State) - order.indexOf(b.State)
                     || (b.SearchedAt ?? '').localeCompare(a.SearchedAt ?? '')
-                    || (a.Name ?? '').localeCompare(b.Name ?? ''));
+                    || (a.Name ?? '').localeCompare(b.Name ?? '', 'fr'));
                 page.querySelector('#MediaSummary').textContent = order
                     .map(state => [list.filter(media => media.State === state).length, summaries[state]])
                     .filter(([count]) => count > 0)
                     .map(([count, summary]) => count + ' ' + summary)
-                    .join(' · ') || 'Nothing searched yet. Run the "Find French voices" scheduled task to start.';
+                    .join(' · ') || 'Aucune recherche pour l\'instant. Lancez la tâche planifiée « Rechercher les voix françaises » pour commencer.';
                 page.querySelector('#MediaRows').replaceChildren(...list.map(mediaRow));
                 page.querySelector('#MediaScroller').hidden = list.length === 0;
             };
@@ -96,7 +96,7 @@
                     await showMedia();
                 } catch (error) {
                     console.error('Dubbing Actors:', error);
-                    page.querySelector('#MediaSummary').textContent = 'The list could not be loaded.';
+                    page.querySelector('#MediaSummary').textContent = 'Impossible de charger la liste.';
                 }
                 if (page.isConnected && !page.classList.contains('hide')) {
                     timer = setTimeout(keepShowingMedia, 10000);
@@ -123,7 +123,7 @@
 
             page.querySelector('#ClearCache').addEventListener('click', () => run(async () => {
                 await ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('DubbingActors/Cache') });
-                Dashboard.alert('Saved credits forgotten.');
+                Dashboard.alert('Crédits enregistrés effacés.');
                 await keepShowingMedia();
             }));
         })();
