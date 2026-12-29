@@ -1,16 +1,16 @@
 ---
 name: "Dubbing Actors"
 guid: "370603f2-1a41-4560-a299-17d4726cd55b"
-version: "1.1.1.0"
+version: "1.1.2.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
-overview: "French voice actors for dubbed films and series"
+overview: "Les comédiens de doublage français de vos films et séries"
 description: >
-  Lists the French voice actors of films and series that are dubbed into French,
-  in their own "Voix françaises" section. Credits come from French Wikipedia.
+  Affiche les comédiens de doublage français des films et séries doublés en français,
+  dans leur propre section « Voix françaises ». Les crédits viennent de Wikipédia en français.
 category: "Metadata"
 owner: "tholeb"
 artifacts:
 - "Jellyfin.Plugin.DubbingActors.dll"
 changelog: >
-  Fixes voice cards that were bigger than the cast cards with SleekFin.
+  La page de réglages, la tâche planifiée et la description de l'extension sont en français.
