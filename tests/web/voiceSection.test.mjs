@@ -84,3 +84,15 @@ test('lets long roles wrap, in the voices row only', () => {
     assert.equal(wraps(page(neo)), true);
     assert.equal(wraps(page(guest)), false);
 });
+
+test('sizes the cards like the cast row, with SleekFin only', () => {
+    const width = (root, html) => {
+        const document = open(html);
+        document.documentElement.className = root;
+        return document.defaultView.getComputedStyle(document.querySelector('.card')).width;
+    };
+
+    assert.equal(width('sleekfin-details-mounted', page(neo)), '164px');
+    assert.notEqual(width('', page(neo)), '164px');
+    assert.notEqual(width('sleekfin-details-mounted', page(guest)), '164px');
+});
