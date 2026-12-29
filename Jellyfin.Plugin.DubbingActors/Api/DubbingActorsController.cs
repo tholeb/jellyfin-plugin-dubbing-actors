@@ -23,6 +23,7 @@ public sealed class DubbingActorsController(VoiceCache cache) : ControllerBase
     /// <returns>The script.</returns>
     [HttpGet("section.js")]
     [AllowAnonymous]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult GetSectionScript()
         => File(

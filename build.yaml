@@ -1,7 +1,7 @@
 ---
 name: "Dubbing Actors"
 guid: "370603f2-1a41-4560-a299-17d4726cd55b"
-version: "1.1.0.0"
+version: "1.1.1.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "French voice actors for dubbed films and series"
@@ -13,6 +13,4 @@ owner: "tholeb"
 artifacts:
 - "Jellyfin.Plugin.DubbingActors.dll"
 changelog: >
-  Voices follow the order of the cast and match SleekFin's cards. The settings
-  page lists what was searched and what is waiting. Lookups wait longer when
-  Wikipedia is busy, so fewer of them fail.
+  Fixes voice cards that were bigger than the cast cards with SleekFin.

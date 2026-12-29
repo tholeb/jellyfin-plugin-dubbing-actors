@@ -16,7 +16,8 @@ namespace Jellyfin.Plugin.DubbingActors.Web;
 /// <param name="isEnabled">Tells whether the section is turned on.</param>
 public sealed class SectionInjector(Func<bool> isEnabled) : IStartupFilter
 {
-    private const string Script = "<script src=\"../DubbingActors/section.js\" defer></script>";
+    // The ID differs in every build, so an update is never hidden by a script that a browser or proxy kept.
+    private static readonly string _script = $"<script src=\"../DubbingActors/section.js?v={typeof(Plugin).Module.ModuleVersionId:N}\" defer></script>";
 
     /// <inheritdoc />
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
@@ -81,5 +82,5 @@ public sealed class SectionInjector(Func<bool> isEnabled) : IStartupFilter
             && response.ContentType?.StartsWith(MediaTypeNames.Text.Html, StringComparison.Ordinal) == true;
 
     private static byte[] AddScript(byte[] page)
-        => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(page).Replace("</body>", Script + "</body>", StringComparison.OrdinalIgnoreCase));
+        => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(page).Replace("</body>", _script + "</body>", StringComparison.OrdinalIgnoreCase));
 }
