@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Dubbing Actors</title>
+  <defs>
+    <linearGradient id="voice" gradientUnits="userSpaceOnUse" x1="216" y1="192" x2="808" y2="784">
+      <stop stop-color="#AA5CC3"/>
+      <stop offset="1" stop-color="#00A4DC"/>
+    </linearGradient>
+    <mask id="cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="white"/>
+      <rect x="348" y="272" width="160" height="272" rx="80"/>
+      <g fill="none" stroke="black" stroke-width="48" stroke-linecap="round">
+        <path transform="translate(-20 0)" d="M296 448v16a152 152 0 0 0 304 0v-16M448 616v72M368 688h160"/>
+        <path transform="translate(24 -24)" d="M636 352a100 100 0 0 1 0 112M712 296a192 192 0 0 1 0 224"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="1024" height="1024" fill="#0B0F1A"/>
+  <path fill="url(#voice)" mask="url(#cutout)" d="M336 160H688Q896 160 896 368V592Q896 800 688 800H468L322 902C307 913 288 903 288 884V797Q128 778 128 592V368Q128 160 336 160Z"/>
+</svg>

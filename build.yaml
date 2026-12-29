@@ -10,7 +10,9 @@ description: >
   dans leur propre section « Voix françaises ». Les crédits viennent de Wikipédia en français.
 category: "Metadata"
 owner: "tholeb"
+imageUrl: "https://raw.githubusercontent.com/tholeb/jellyfin-plugin-dubbing-actors/master/logo.png"
 artifacts:
 - "Jellyfin.Plugin.DubbingActors.dll"
 changelog: >
   La page de réglages, la tâche planifiée et la description de l'extension sont en français.
+  Nouveau logo.

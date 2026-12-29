@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="" width="128">
+
 # Dubbing Actors
 
 Une extension Jellyfin qui affiche les comédiens de doublage français des films et séries doublés en français, dans leur propre section « Voix françaises ».
