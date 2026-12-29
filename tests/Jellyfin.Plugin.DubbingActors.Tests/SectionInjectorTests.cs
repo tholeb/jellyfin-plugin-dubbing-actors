@@ -19,7 +19,8 @@ namespace Jellyfin.Plugin.DubbingActors.Tests;
 public sealed class SectionInjectorTests : IDisposable
 {
     private const string Page = "<html><body><p>Été</p></body></html>";
-    private const string PageWithScript = "<html><body><p>Été</p><script src=\"../DubbingActors/section.js\" defer></script></body></html>";
+    // Another build has another address, so no browser or proxy can answer with an old script.
+    private static readonly string _pageWithScript = $"<html><body><p>Été</p><script src=\"../DubbingActors/section.js?v={typeof(Plugin).Module.ModuleVersionId:N}\" defer></script></body></html>";
 
     private readonly string _web = Directory.CreateTempSubdirectory().FullName;
     private bool _enabled = true;
@@ -40,7 +41,7 @@ public sealed class SectionInjectorTests : IDisposable
     {
         using var client = await StartAsync(baseUrl);
 
-        Assert.Equal(PageWithScript, await client.GetStringAsync(path));
+        Assert.Equal(_pageWithScript, await client.GetStringAsync(path));
     }
 
     [Fact]
@@ -59,7 +60,7 @@ public sealed class SectionInjectorTests : IDisposable
         Assert.Null(first.Headers.ETag); // Otherwise the browser would later compare it with the page on disk.
         Assert.Null(first.Content.Headers.LastModified);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(PageWithScript, await response.Content.ReadAsStringAsync());
+        Assert.Equal(_pageWithScript, await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -124,6 +125,8 @@ public sealed class SectionInjectorTests : IDisposable
         using var reader = new StreamReader(file.FileStream);
         Assert.Contains("Voix françaises", reader.ReadToEnd(), StringComparison.Ordinal);
         Assert.StartsWith("text/javascript", file.ContentType, StringComparison.Ordinal);
+        var caching = typeof(DubbingActorsController).GetMethod(nameof(DubbingActorsController.GetSectionScript))!.GetCustomAttribute<ResponseCacheAttribute>();
+        Assert.Equal((0, ResponseCacheLocation.None), (caching?.Duration, caching?.Location));
     }
 
     [Fact]

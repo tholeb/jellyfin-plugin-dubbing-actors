@@ -42,8 +42,9 @@
         header.dataset.originalTitle ??= header.textContent;
 
         const cards = [...section.querySelectorAll('.personCard')];
-        const onlyVoices = cards.length > 0 && cards.every(card => VOICE_ROLE.test(card.textContent));
-        section.classList.toggle(ROW_CLASS, onlyVoices);
+        const voices = cards.filter(card => VOICE_ROLE.test(card.textContent));
+        section.classList.toggle(ROW_CLASS, voices.length > 0);
+        const onlyVoices = voices.length > 0 && voices.length === cards.length;
         const title = onlyVoices ? TITLE : header.dataset.originalTitle;
 
         // Writing only on change keeps the observer from triggering itself forever.

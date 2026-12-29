@@ -94,5 +94,6 @@ test('sizes the cards like the cast row, with SleekFin only', () => {
 
     assert.equal(width('sleekfin-details-mounted', page(neo)), '164px');
     assert.notEqual(width('', page(neo)), '164px');
+    assert.equal(width('sleekfin-details-mounted', page(neo + guest)), '164px');
     assert.notEqual(width('sleekfin-details-mounted', page(guest)), '164px');
 });
