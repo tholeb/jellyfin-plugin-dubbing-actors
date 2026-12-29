@@ -8,6 +8,14 @@
         "category": "Metadata",
         "versions": [
             {
+                "version": "1.1.0.0",
+                "changelog": "Voices follow the order of the cast and match SleekFin's cards. The settings page lists what was searched and what is waiting. Lookups wait longer when Wikipedia is busy, so fewer of them fail.\n",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.1.0.0/dubbing-actors_1.1.0.0.zip",
+                "checksum": "a1805cbd04523189b455e56e339dc5e3",
+                "timestamp": "2026-12-29T21:48:25Z"
+            },
+            {
                 "version": "1.0.0.0",
                 "changelog": "Rewritten for Jellyfin 12: finds voices for live-action films, checks that the film is dubbed, and shows voices in their own section.\n",
                 "targetAbi": "12.0.0.0",
