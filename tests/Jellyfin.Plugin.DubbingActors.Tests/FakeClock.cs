@@ -7,12 +7,15 @@ internal sealed class FakeClock : TimeProvider
 
     public List<TimeSpan> Waits { get; } = [];
 
+    public Action? AfterWait { get; set; }
+
     public override DateTimeOffset GetUtcNow() => Now;
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         Waits.Add(dueTime);
         Now += dueTime;
+        AfterWait?.Invoke();
         ThreadPool.QueueUserWorkItem(_ => callback(state));
         return new Finished();
     }

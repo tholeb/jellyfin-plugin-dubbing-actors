@@ -26,6 +26,27 @@ public class WikitextParserTests
     }
 
     [Theory]
+    [InlineData("{{Lien|fr=Bob Un|lang=en|trad=Bob One}}", "Bob Un")]
+    [InlineData("{{Lien|lang=en|Bob Un}}", "Bob Un")]
+    [InlineData("{{langue|en|Bob Un}}", "Bob Un")]
+    [InlineData("{{nobr|Bob Un}}", "Bob Un")]
+    [InlineData("{{M.|Un}}", "M. Un")]
+    [InlineData("{{Mme|Un}}", "Mme Un")]
+    [InlineData("{{Mlle|Un}}", "Mlle Un")]
+    [InlineData("{{Dr|Un}}", "Dr Un")]
+    [InlineData("{{Dre|Un}}", "Dre Un")]
+    [InlineData("{{Pr|Un}}", "Pr Un")]
+    [InlineData("{{Dr}} Un", "Dr Un")]
+    [InlineData("Bob Un {{unknown|text}}", "Bob Un")]
+    [InlineData("{{langue|}}{{nobr|}}{{lien|}}Bob Un", "Bob Un")]
+    public void ReadsCharacterWrittenWithATemplate(string character, string expected)
+    {
+        var voice = Assert.Single(WikitextParser.Parse($"* [[X]] {{{{Doublage|VF=Luc Hamet}}}} : {character}"));
+
+        Assert.Equal(expected, voice.Character);
+    }
+
+    [Theory]
     [InlineData("* [[Someone]] {{Doublage|VF=|VQ=Luc Durand}} : Bob")]
     [InlineData("* [[Someone]] {{Doublage|VQ=Luc Durand}} : Bob")]
     [InlineData("* [[Someone]] <small>(VQ : Luc Durand)</small> : Bob")]

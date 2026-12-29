@@ -117,7 +117,7 @@ public sealed class VoiceSyncTests : IDisposable
         var first = Add(new Episode(), null, "eng");
         var last = Add(new Episode(), null, lastEpisodeAudio);
         _library.GetItemList(Arg.Is<InternalItemsQuery>(query =>
-            query.AncestorIds.Contains(series.Id) && query.IncludeItemTypes.Contains(BaseItemKind.Episode))).Returns([first, last]);
+            query.Recursive && query.AncestorIds.Contains(series.Id) && query.IncludeItemTypes.Contains(BaseItemKind.Episode))).Returns([first, last]);
         _cache.Set(MediaKind.Series, 1399, [_neo]);
 
         await _sync.SyncAsync(series, CancellationToken.None);
@@ -132,7 +132,7 @@ public sealed class VoiceSyncTests : IDisposable
         var good = Movie("603", "en", "fre");
         _media.GetMediaStreams(bad.Id).Returns(_ => throw new InvalidOperationException("broken"));
         _library.GetItemList(Arg.Is<InternalItemsQuery>(query =>
-            query.IncludeItemTypes.SequenceEqual(new[] { BaseItemKind.Movie, BaseItemKind.Series }))).Returns([bad, good]);
+            query.Recursive && query.IncludeItemTypes.SequenceEqual(new[] { BaseItemKind.Movie, BaseItemKind.Series }))).Returns([bad, good]);
         var progress = new List<double>();
         var reporter = Substitute.For<IProgress<double>>();
         reporter.When(r => r.Report(Arg.Any<double>())).Do(call => progress.Add(call.Arg<double>()));
@@ -179,6 +179,38 @@ public sealed class VoiceSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task WorkerWaitsAgainWhenTheItemChangesMeanwhile()
+    {
+        var movie = Movie("603", "en", "fre");
+        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        _clock.AfterWait = () =>
+        {
+            _clock.AfterWait = null;
+            Assert.Empty(Names(movie));
+            Update(movie);
+        };
+
+        Update(movie);
+
+        await Eventually(() => Names(movie).Any());
+        Assert.Equal([VoiceSyncWorker.Settle, VoiceSyncWorker.Settle], _clock.Waits);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WorkerStopsListening()
+    {
+        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+
+        await worker.StartAsync(CancellationToken.None);
+        await worker.StopAsync(CancellationToken.None);
+
+        _library.Received(1).ItemAdded -= Arg.Any<EventHandler<ItemChangeEventArgs>>();
+        _library.Received(1).ItemUpdated -= Arg.Any<EventHandler<ItemChangeEventArgs>>();
+    }
+
+    [Fact]
     public async Task WorkerSkipsAnEpisodeWithoutSeriesAndOtherItems()
     {
         var orphan = Add(new Episode(), null, "fre");
@@ -197,6 +229,9 @@ public sealed class VoiceSyncTests : IDisposable
         _library.DidNotReceive().GetItemById(Guid.Empty);
         _library.DidNotReceive().GetItemById(person.Id);
     }
+
+    private void Update(BaseItem item)
+        => _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = item });
 
     private static async Task Eventually(Func<bool> condition)
     {

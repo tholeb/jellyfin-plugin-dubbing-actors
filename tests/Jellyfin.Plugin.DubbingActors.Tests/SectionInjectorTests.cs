@@ -92,6 +92,22 @@ public sealed class SectionInjectorTests : IDisposable
     }
 
     [Fact]
+    public async Task LeavesAnHtmlErrorPageAlone()
+    {
+        File.Delete(Path.Combine(_web, "index.html"));
+        using var client = await StartAsync(last: async context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "text/html";
+            await context.Response.WriteAsync(Page);
+        });
+
+        using var response = await client.GetAsync("/web/index.html");
+
+        Assert.Equal(Page, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public void ServesTheSectionScript()
     {
         var file = Assert.IsType<FileStreamResult>(new DubbingActorsController(new VoiceCache("unused", TimeProvider.System)).GetSectionScript());
@@ -115,7 +131,7 @@ public sealed class SectionInjectorTests : IDisposable
         Assert.Equal(Policies.RequiresElevation, rule?.Policy);
     }
 
-    private async Task<HttpClient> StartAsync(string baseUrl = "")
+    private async Task<HttpClient> StartAsync(string baseUrl = "", RequestDelegate? last = null)
     {
         // Same order as Jellyfin: compression, then static files, under the base URL.
         var host = await new HostBuilder().ConfigureWebHost(builder => builder
@@ -129,6 +145,10 @@ public sealed class SectionInjectorTests : IDisposable
                 main.UseResponseCompression();
                 main.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files, RequestPath = "/web" });
                 main.UseStaticFiles(new StaticFileOptions { FileProvider = files, RequestPath = "/web" });
+                if (last is not null)
+                {
+                    main.Run(last);
+                }
             }))).StartAsync();
         return host.GetTestClient();
     }

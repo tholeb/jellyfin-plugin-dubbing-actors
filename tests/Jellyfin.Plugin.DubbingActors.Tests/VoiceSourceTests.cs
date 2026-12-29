@@ -114,6 +114,7 @@ public sealed class VoiceSourceTests : IDisposable
     {
         _web.Answer(Busy(1), Busy(1), Busy(1));
         Assert.Null(await Find(MediaKind.Movie, 603));
+        Assert.Equal(3, _web.Requests.Count);
 
         _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
         Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
@@ -126,6 +127,34 @@ public sealed class VoiceSourceTests : IDisposable
     public async Task FailsOnAnUnexpectedAnswer(string body)
     {
         _web.Answer(Json(body));
+
+        Assert.Null(await Find(MediaKind.Movie, 603));
+    }
+
+    [Fact]
+    public async Task FailsOnAServerErrorWhateverItsBody()
+    {
+        var error = Wikidata(null);
+        error.StatusCode = HttpStatusCode.InternalServerError;
+        _web.Answer(error);
+
+        Assert.Null(await Find(MediaKind.Movie, 603));
+        Assert.Single(_web.Requests);
+    }
+
+    [Fact]
+    public async Task RetriesABusyServerThatGivesNoDelay()
+    {
+        _web.Answer(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable), Wikidata(null));
+
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+        Assert.Equal([TimeSpan.FromSeconds(10)], _clock.Waits);
+    }
+
+    [Fact]
+    public async Task FailsWhenARequestTimesOut()
+    {
+        _web.TimesOut = true;
 
         Assert.Null(await Find(MediaKind.Movie, 603));
     }
