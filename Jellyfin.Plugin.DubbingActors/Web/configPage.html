@@ -16,6 +16,15 @@
             <h2>Credits</h2>
             <p>Credits are kept for 30 days. Forget them to pick up a recent Wikipedia edit, then run the "Find French voices" scheduled task.</p>
             <button is="emby-button" type="button" id="ClearCache" class="raised block"><span>Forget saved credits</span></button>
+            <h2>Media</h2>
+            <p>Films and series whose voices were searched on Wikipedia, and those still to be checked. Media that isn't dubbed into French is not searched, so it isn't listed.</p>
+            <p id="MediaSummary" role="status"></p>
+            <div id="MediaScroller" style="max-height: 60vh; overflow: auto;" hidden>
+                <table style="width: 100%; border-collapse: collapse; text-align: start;">
+                    <thead><tr><th scope="col" align="left">Title</th><th scope="col" align="left">Status</th><th scope="col" align="left">Last searched</th></tr></thead>
+                    <tbody id="MediaRows"></tbody>
+                </table>
+            </div>
         </div>
     </div>
     <script>
@@ -37,10 +46,71 @@
                 }
             };
 
-            page.addEventListener('pageshow', () => run(async () => {
-                const config = await ApiClient.getPluginConfiguration(pluginId);
-                showSection.checked = config.ShowSection;
-            }));
+            // No template strings on this page: Jellyfin takes a dollar sign with braces for a translation key.
+            // In the order they are listed.
+            const states = {
+                Searching: () => 'Searching now',
+                Waiting: () => 'Waiting',
+                Failed: () => 'Search failed, will try again',
+                Found: media => media.Voices + (media.Voices === 1 ? ' voice' : ' voices'),
+                NotFound: () => 'No French voices listed'
+            };
+            const summaries = { Searching: 'searching', Waiting: 'waiting', Failed: 'failed', Found: 'with voices', NotFound: 'without voices' };
+            const order = Object.keys(states);
+
+            const mediaRow = media => {
+                const link = document.createElement('a');
+                link.href = '#/details?id=' + media.Id + '&serverId=' + ApiClient.serverId();
+                link.className = 'button-link';
+                link.textContent = media.Name + (media.Year ? ' (' + media.Year + ')' : '');
+                const searched = media.SearchedAt ? new Date(media.SearchedAt).toLocaleString() : '';
+                const row = document.createElement('tr');
+                for (const content of [link, states[media.State](media), searched]) {
+                    const cell = document.createElement('td');
+                    cell.style.padding = '.4em .8em .4em 0';
+                    cell.append(content);
+                    row.append(cell);
+                }
+                return row;
+            };
+
+            const showMedia = async () => {
+                const list = await ApiClient.getJSON(ApiClient.getUrl('DubbingActors/Media'));
+                list.sort((a, b) => order.indexOf(a.State) - order.indexOf(b.State)
+                    || (b.SearchedAt ?? '').localeCompare(a.SearchedAt ?? '')
+                    || (a.Name ?? '').localeCompare(b.Name ?? ''));
+                page.querySelector('#MediaSummary').textContent = order
+                    .map(state => [list.filter(media => media.State === state).length, summaries[state]])
+                    .filter(([count]) => count > 0)
+                    .map(([count, summary]) => count + ' ' + summary)
+                    .join(' · ') || 'Nothing searched yet. Run the "Find French voices" scheduled task to start.';
+                page.querySelector('#MediaRows').replaceChildren(...list.map(mediaRow));
+                page.querySelector('#MediaScroller').hidden = list.length === 0;
+            };
+
+            // Asks again only after an answer, so a slow server is not flooded.
+            let timer;
+            const keepShowingMedia = async () => {
+                clearTimeout(timer);
+                try {
+                    await showMedia();
+                } catch (error) {
+                    console.error('Dubbing Actors:', error);
+                    page.querySelector('#MediaSummary').textContent = 'The list could not be loaded.';
+                }
+                if (page.isConnected && !page.classList.contains('hide')) {
+                    timer = setTimeout(keepShowingMedia, 10000);
+                }
+            };
+
+            page.addEventListener('pagehide', () => clearTimeout(timer));
+            page.addEventListener('pageshow', () => {
+                keepShowingMedia();
+                run(async () => {
+                    const config = await ApiClient.getPluginConfiguration(pluginId);
+                    showSection.checked = config.ShowSection;
+                });
+            });
 
             page.querySelector('#DubbingActorsConfigForm').addEventListener('submit', event => {
                 event.preventDefault();
@@ -54,6 +124,7 @@
             page.querySelector('#ClearCache').addEventListener('click', () => run(async () => {
                 await ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('DubbingActors/Cache') });
                 Dashboard.alert('Saved credits forgotten.');
+                await keepShowingMedia();
             }));
         })();
     </script>

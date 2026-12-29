@@ -21,6 +21,8 @@ public sealed class VoiceSyncTests : IDisposable
     private readonly IMediaSourceManager _media = Substitute.For<IMediaSourceManager>();
     private readonly Dictionary<Guid, IReadOnlyList<PersonInfo>> _people = [];
     private readonly Dictionary<Guid, BaseItem> _items = [];
+    private readonly FakeWeb _web = new();
+    private readonly WaitingItems _waiting = new();
     private readonly VoiceCache _cache;
     private readonly VoiceSource _source;
     private readonly VoiceSync _sync;
@@ -29,7 +31,7 @@ public sealed class VoiceSyncTests : IDisposable
     {
         _cache = new VoiceCache(_file, _clock);
         var offline = Substitute.For<IHttpClientFactory>();
-        offline.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(new FakeWeb()));
+        offline.CreateClient(Arg.Any<string>()).Returns(_ => new HttpClient(_web, disposeHandler: false));
         _source = new VoiceSource(offline, _cache, _clock, NullLogger<VoiceSource>.Instance);
         _sync = new VoiceSync(_library, _media, _source);
 
@@ -41,12 +43,13 @@ public sealed class VoiceSyncTests : IDisposable
                 _people[call.Arg<BaseItem>().Id] = call.Arg<IReadOnlyList<PersonInfo>>();
                 return Task.CompletedTask;
             });
-        _cache.Set(MediaKind.Movie, 603, [_neo]);
+        _cache.Set(new TmdbId(MediaKind.Movie, 603), [_neo]);
     }
 
     public void Dispose()
     {
         _source.Dispose();
+        _web.Dispose();
         File.Delete(_file);
     }
 
@@ -118,7 +121,7 @@ public sealed class VoiceSyncTests : IDisposable
         var last = Add(new Episode(), null, lastEpisodeAudio);
         _library.GetItemList(Arg.Is<InternalItemsQuery>(query =>
             query.Recursive && query.AncestorIds.Contains(series.Id) && query.IncludeItemTypes.Contains(BaseItemKind.Episode))).Returns([first, last]);
-        _cache.Set(MediaKind.Series, 1399, [_neo]);
+        _cache.Set(new TmdbId(MediaKind.Series, 1399), [_neo]);
 
         await _sync.SyncAsync(series, CancellationToken.None);
 
@@ -137,7 +140,7 @@ public sealed class VoiceSyncTests : IDisposable
         var reporter = Substitute.For<IProgress<double>>();
         reporter.When(r => r.Report(Arg.Any<double>())).Do(call => progress.Add(call.Arg<double>()));
 
-        await new VoiceSyncTask(_library, _sync, NullLogger<VoiceSyncTask>.Instance).ExecuteAsync(reporter, CancellationToken.None);
+        await new VoiceSyncTask(_library, _sync, _waiting, NullLogger<VoiceSyncTask>.Instance).ExecuteAsync(reporter, CancellationToken.None);
 
         Assert.Equal(["Jean-Pierre Michaël"], Names(good));
         Assert.Equal([50, 100], progress);
@@ -147,7 +150,7 @@ public sealed class VoiceSyncTests : IDisposable
     public async Task WorkerWaitsForARefreshToSettle()
     {
         var movie = Movie("603", "en", "fre");
-        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
         await worker.StartAsync(CancellationToken.None);
 
         _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = movie });
@@ -165,8 +168,8 @@ public sealed class VoiceSyncTests : IDisposable
         var series = Add(new Series { OriginalLanguage = "en" }, "1399");
         var episode = Add(new Episode { SeriesId = series.Id }, null, "fre");
         _library.GetItemList(Arg.Any<InternalItemsQuery>()).Returns([episode]);
-        _cache.Set(MediaKind.Series, 1399, [_neo]);
-        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        _cache.Set(new TmdbId(MediaKind.Series, 1399), [_neo]);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
         await worker.StartAsync(CancellationToken.None);
 
         _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = broken });
@@ -182,7 +185,7 @@ public sealed class VoiceSyncTests : IDisposable
     public async Task WorkerWaitsAgainWhenTheItemChangesMeanwhile()
     {
         var movie = Movie("603", "en", "fre");
-        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
         await worker.StartAsync(CancellationToken.None);
         _clock.AfterWait = () =>
         {
@@ -201,7 +204,7 @@ public sealed class VoiceSyncTests : IDisposable
     [Fact]
     public async Task WorkerStopsListening()
     {
-        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
         await worker.StopAsync(CancellationToken.None);
@@ -216,7 +219,7 @@ public sealed class VoiceSyncTests : IDisposable
         var orphan = Add(new Episode(), null, "fre");
         var person = Add(new Person(), null);
         var movie = Movie("603", "en", "fre");
-        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
         await worker.StartAsync(CancellationToken.None);
 
         foreach (var item in new BaseItem[] { orphan, person, movie })
@@ -229,6 +232,129 @@ public sealed class VoiceSyncTests : IDisposable
         _library.DidNotReceive().GetItemById(Guid.Empty);
         _library.DidNotReceive().GetItemById(person.Id);
     }
+
+    [Fact]
+    public async Task ListsWhatHappenedToEachMedia()
+    {
+        var found = Movie("603", "en", "fre");
+        found.Name = "Matrix";
+        found.ProductionYear = 1999;
+        _cache.Set(new TmdbId(MediaKind.Series, 603), []);
+        var none = Add(new Series { Name = "Empty" }, "603");
+        var failed = Movie("604", "en", "fre");
+        await _sync.SyncAsync(failed, CancellationToken.None);
+        var waiting = Movie("605", "en", "fre");
+        _waiting.Add([waiting.Id, found.Id]);
+        Library(found, none, failed, waiting, Movie("606", "en", "fre"), Movie(null, "en", "fre"));
+
+        Assert.Equal(
+            [
+                new MediaStatus(found.Id, "Matrix", 1999, MediaKind.Movie, MediaState.Found, 1, _clock.Now),
+                new MediaStatus(none.Id, "Empty", null, MediaKind.Series, MediaState.NotFound, 0, _clock.Now),
+                new MediaStatus(failed.Id, failed.Name, null, MediaKind.Movie, MediaState.Failed, 0, _clock.Now),
+                new MediaStatus(waiting.Id, waiting.Name, null, MediaKind.Movie, MediaState.Waiting, 0, null)
+            ],
+            Report());
+    }
+
+    [Fact]
+    public async Task ListsTheMediaBeingSearched()
+    {
+        var movie = Movie("604", "en", "fre");
+        Library(movie);
+        MediaStatus? during = null;
+        _web.OnRequest = () => during = Assert.Single(Report());
+
+        await _sync.SyncAsync(movie, CancellationToken.None);
+
+        Assert.Equal(MediaState.Searching, during?.State);
+        Assert.Equal(MediaState.Failed, Assert.Single(Report()).State);
+    }
+
+    [Fact]
+    public async Task ListsAnOutdatedAnswerUntilItIsSearchedAgain()
+    {
+        var movie = Movie("603", "en", "fre");
+        Library(movie);
+        var searched = _clock.Now;
+        _clock.Now += TimeSpan.FromDays(31);
+
+        Assert.Equal((MediaState.Found, searched), (Report()[0].State, Report()[0].SearchedAt));
+        _waiting.Add([movie.Id]);
+        Assert.Equal(MediaState.Waiting, Report()[0].State);
+        _waiting.Remove(movie.Id);
+        await _sync.SyncAsync(movie, CancellationToken.None);
+        Assert.Equal(MediaState.Failed, Report()[0].State);
+        _web.Answer(new HttpResponseMessage { Content = new StringContent("""{"results":{"bindings":[]}}""") });
+        await _sync.SyncAsync(movie, CancellationToken.None);
+        Assert.Equal(MediaState.NotFound, Report()[0].State);
+    }
+
+    [Fact]
+    public async Task ScheduledTaskMarksTheRestOfTheLibraryAsWaiting()
+    {
+        var first = Movie("603", "en", "fre");
+        var second = Movie("603", "en", "fre");
+        Library(first, second);
+        var during = (First: true, Second: false);
+        _media.GetMediaStreams(first.Id).Returns(_ =>
+        {
+            during = (_waiting.Contains(first.Id), _waiting.Contains(second.Id));
+            return [];
+        });
+        using var stop = new CancellationTokenSource();
+        var reporter = Substitute.For<IProgress<double>>();
+        reporter.When(r => r.Report(50)).Do(_ => stop.Cancel());
+        _media.GetMediaStreams(second.Id).Returns(_ => throw new OperationCanceledException(stop.Token));
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => new VoiceSyncTask(_library, _sync, _waiting, NullLogger<VoiceSyncTask>.Instance).ExecuteAsync(reporter, stop.Token));
+
+        Assert.Equal((false, true), during);
+        Assert.False(_waiting.Contains(second.Id));
+    }
+
+    [Fact]
+    public async Task ScheduledTaskStopsWaitingForMediaItNeverReached()
+    {
+        var movies = new BaseItem[] { Movie("603", "en", "fre"), Movie("603", "en", "fre"), Movie("603", "en", "fre") };
+        Library(movies);
+        using var stop = new CancellationTokenSource();
+        _media.GetMediaStreams(movies[0].Id).Returns(_ =>
+        {
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        });
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => new VoiceSyncTask(_library, _sync, _waiting, NullLogger<VoiceSyncTask>.Instance)
+                .ExecuteAsync(Substitute.For<IProgress<double>>(), stop.Token));
+
+        Assert.All(movies, movie => Assert.False(_waiting.Contains(movie.Id)));
+    }
+
+    [Fact]
+    public async Task WorkerMarksAnItemAsWaitingUntilItsTurn()
+    {
+        var movie = Movie("603", "en", "fre");
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        var whileSettling = false;
+        _clock.AfterWait = () => whileSettling = _waiting.Contains(movie.Id);
+
+        Update(movie);
+
+        await Eventually(() => Names(movie).Any());
+        Assert.True(whileSettling);
+        Assert.False(_waiting.Contains(movie.Id));
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    private IReadOnlyList<MediaStatus> Report() => new MediaReport(_library, _source, _waiting).Get();
+
+    private void Library(params BaseItem[] items)
+        => _library.GetItemList(Arg.Is<InternalItemsQuery>(query =>
+            query.Recursive && query.IncludeItemTypes.SequenceEqual(new[] { BaseItemKind.Movie, BaseItemKind.Series }))).Returns(items);
 
     private void Update(BaseItem item)
         => _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = item });

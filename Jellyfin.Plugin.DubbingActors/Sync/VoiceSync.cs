@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -48,14 +47,12 @@ public sealed class VoiceSync(ILibraryManager libraryManager, IMediaSourceManage
 
     private async Task<IReadOnlyList<Voice>?> FindVoicesAsync(BaseItem item, CancellationToken cancellationToken)
     {
-        if (!int.TryParse(item.GetProviderId(MetadataProvider.Tmdb), NumberStyles.None, CultureInfo.InvariantCulture, out var tmdbId)
-            || !DubbingRule.IsDubbed(item.OriginalLanguage, AudioLanguages(item)))
+        if (TmdbId.Of(item) is not { } tmdbId || !DubbingRule.IsDubbed(item.OriginalLanguage, AudioLanguages(item)))
         {
             return [];
         }
 
-        var kind = item is Series ? MediaKind.Series : MediaKind.Movie;
-        return await source.FindAsync(kind, tmdbId, cancellationToken).ConfigureAwait(false);
+        return await source.FindAsync(tmdbId, cancellationToken).ConfigureAwait(false);
     }
 
     // Lazy, so a series stops at its first dubbed episode.

@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Net.Mime;
+using Jellyfin.Plugin.DubbingActors.Sync;
 using Jellyfin.Plugin.DubbingActors.Voices;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
@@ -26,6 +28,16 @@ public sealed class DubbingActorsController(VoiceCache cache) : ControllerBase
         => File(
             typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin), "Web.voiceSection.js")!,
             MediaTypeNames.Text.JavaScript + "; charset=utf-8");
+
+    /// <summary>
+    /// Lists the films and series that were searched, are being searched, or wait to be checked.
+    /// </summary>
+    /// <param name="report">Makes the list.</param>
+    /// <returns>The list.</returns>
+    [HttpGet("Media")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<MediaStatus>> GetMedia([FromServices] MediaReport report) => Ok(report.Get());
 
     /// <summary>
     /// Forgets every lookup, so the next sync asks Wikipedia again.

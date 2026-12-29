@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
@@ -15,8 +16,9 @@ namespace Jellyfin.Plugin.DubbingActors.Sync;
 /// </summary>
 /// <param name="libraryManager">Lists films and series.</param>
 /// <param name="sync">Syncs one item.</param>
+/// <param name="waiting">Told what is still to come.</param>
 /// <param name="logger">The logger.</param>
-public sealed partial class VoiceSyncTask(ILibraryManager libraryManager, VoiceSync sync, ILogger<VoiceSyncTask> logger) : IScheduledTask
+public sealed partial class VoiceSyncTask(ILibraryManager libraryManager, VoiceSync sync, WaitingItems waiting, ILogger<VoiceSyncTask> logger) : IScheduledTask
 {
     /// <inheritdoc />
     public string Name => "Find French voices";
@@ -34,9 +36,31 @@ public sealed partial class VoiceSyncTask(ILibraryManager libraryManager, VoiceS
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        var items = libraryManager.GetItemList(new InternalItemsQuery { IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series], Recursive = true });
+        var items = libraryManager.GetFilmsAndSeries();
+        waiting.Add(items.Select(item => item.Id));
+        try
+        {
+            await SyncAllAsync(items, progress, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A cancelled task leaves the rest unvisited.
+            foreach (var item in items)
+            {
+                waiting.Remove(item.Id);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
+        => [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(4).Ticks }];
+
+    private async Task SyncAllAsync(IReadOnlyList<BaseItem> items, IProgress<double> progress, CancellationToken cancellationToken)
+    {
         for (var i = 0; i < items.Count; i++)
         {
+            waiting.Remove(items[i].Id);
             try
             {
                 await sync.SyncAsync(items[i], cancellationToken).ConfigureAwait(false);
@@ -51,10 +75,6 @@ public sealed partial class VoiceSyncTask(ILibraryManager libraryManager, VoiceS
             progress.Report(100.0 * (i + 1) / items.Count);
         }
     }
-
-    /// <inheritdoc />
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
-        => [new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(4).Ticks }];
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not sync the French voices of {Item}")]
     private partial void LogFailed(Exception exception, string item);

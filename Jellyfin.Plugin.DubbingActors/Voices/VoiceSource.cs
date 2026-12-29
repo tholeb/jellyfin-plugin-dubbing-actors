@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -28,6 +29,8 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
 
     // Wikimedia asks clients to send one request at a time.
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    private readonly ConcurrentDictionary<TmdbId, DateTimeOffset> _failures = [];
+    private volatile TmdbId? _searching;
     private DateTimeOffset _nextRequest = DateTimeOffset.MinValue;
 
     /// <inheritdoc />
@@ -36,37 +39,57 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
     /// <summary>
     /// Finds the French voices of a film or series.
     /// </summary>
-    /// <param name="kind">The kind of media.</param>
-    /// <param name="tmdbId">Its TMDb ID.</param>
+    /// <param name="tmdbId">The film or series.</param>
     /// <param name="cancellationToken">Stops the lookup.</param>
     /// <returns>The voices, or null when the lookup failed and says nothing about them.</returns>
-    public async Task<IReadOnlyList<Voice>?> FindAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Voice>?> FindAsync(TmdbId tmdbId, CancellationToken cancellationToken)
     {
         await _oneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (cache.Get(kind, tmdbId) is { } known)
+            if (cache.Get(tmdbId) is { } known)
             {
                 return known;
             }
 
-            var article = await FindArticleAsync(kind, tmdbId, cancellationToken).ConfigureAwait(false);
+            _searching = tmdbId;
+            var article = await FindArticleAsync(tmdbId, cancellationToken).ConfigureAwait(false);
             var voices = article is null
                 ? []
                 : WikitextParser.Parse(await ReadArticleAsync(article, cancellationToken).ConfigureAwait(false));
-            cache.Set(kind, tmdbId, voices);
-            LogFound(voices.Count, kind, tmdbId, article);
+            cache.Set(tmdbId, voices);
+            _failures.TryRemove(tmdbId, out _);
+            LogFound(voices.Count, tmdbId.Kind, tmdbId.Number, article);
             return voices;
         }
         catch (Exception exception) when (IsLookupFailure(exception, cancellationToken))
         {
-            LogFailed(exception, kind, tmdbId);
+            _failures[tmdbId] = clock.GetUtcNow();
+            LogFailed(exception, tmdbId.Kind, tmdbId.Number);
             return null;
         }
         finally
         {
+            _searching = null;
             _oneAtATime.Release();
         }
+    }
+
+    /// <summary>
+    /// Describes the running or latest search for a film or series.
+    /// </summary>
+    /// <param name="tmdbId">The film or series.</param>
+    /// <returns>Its result, or null when it was never searched.</returns>
+    public VoiceSearch? GetResult(TmdbId tmdbId)
+    {
+        if (tmdbId == _searching)
+        {
+            return new VoiceSearch(MediaState.Searching, 0, null, true);
+        }
+
+        return _failures.TryGetValue(tmdbId, out var failedAt)
+            ? new VoiceSearch(MediaState.Failed, 0, failedAt, false)
+            : cache.GetResult(tmdbId);
     }
 
     // Network trouble, a timeout, or an answer that does not have the expected shape.
@@ -74,10 +97,10 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
         => exception is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or RegexMatchTimeoutException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
-    private async Task<string?> FindArticleAsync(MediaKind kind, int tmdbId, CancellationToken cancellationToken)
+    private async Task<string?> FindArticleAsync(TmdbId tmdbId, CancellationToken cancellationToken)
     {
-        var property = kind == MediaKind.Movie ? "P4947" : "P4983";
-        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId}\". ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} LIMIT 1";
+        var property = tmdbId.Kind == MediaKind.Movie ? "P4947" : "P4983";
+        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId.Number}\". ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} LIMIT 1";
         using var answer = await GetAsync($"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}", cancellationToken).ConfigureAwait(false);
 
         var url = answer.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
