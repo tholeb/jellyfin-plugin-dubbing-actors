@@ -22,30 +22,35 @@ public sealed class VoiceCache(string path, TimeProvider clock)
     /// <summary>
     /// Gets remembered voices.
     /// </summary>
-    /// <param name="kind">The kind of media.</param>
-    /// <param name="tmdbId">Its TMDb ID.</param>
+    /// <param name="tmdbId">The film or series.</param>
     /// <returns>The voices, or null when unknown or out of date.</returns>
-    public IReadOnlyList<Voice>? Get(MediaKind kind, int tmdbId)
-    {
-        lock (_lock)
-        {
-            return Load().TryGetValue(Key(kind, tmdbId), out var entry) && clock.GetUtcNow() < entry.Expires ? entry.Voices : null;
-        }
-    }
+    public IReadOnlyList<Voice>? Get(TmdbId tmdbId) => Find(tmdbId) is { } entry && IsCurrent(entry) ? entry.Voices : null;
+
+    /// <summary>
+    /// Describes the search that is remembered, even when it is out of date.
+    /// </summary>
+    /// <param name="tmdbId">The film or series.</param>
+    /// <returns>Its result, or null when none is remembered.</returns>
+    public VoiceSearch? GetResult(TmdbId tmdbId)
+        => Find(tmdbId) is { } entry
+            ? new VoiceSearch(
+                entry.Voices.Count > 0 ? MediaState.Found : MediaState.NotFound,
+                entry.Voices.Count,
+                entry.Expires - Lifetime(entry.Voices),
+                IsCurrent(entry))
+            : null;
 
     /// <summary>
     /// Remembers voices.
     /// </summary>
-    /// <param name="kind">The kind of media.</param>
-    /// <param name="tmdbId">Its TMDb ID.</param>
+    /// <param name="tmdbId">The film or series.</param>
     /// <param name="voices">The voices found.</param>
-    public void Set(MediaKind kind, int tmdbId, IReadOnlyList<Voice> voices)
+    public void Set(TmdbId tmdbId, IReadOnlyList<Voice> voices)
     {
         ArgumentNullException.ThrowIfNull(voices);
-        var lifetime = voices.Count > 0 ? _foundLifetime : _emptyLifetime;
         lock (_lock)
         {
-            Load()[Key(kind, tmdbId)] = new Entry(clock.GetUtcNow() + lifetime, voices);
+            Load()[Key(tmdbId)] = new Entry(clock.GetUtcNow() + Lifetime(voices), voices);
 
             // Written aside then moved, so a crash leaves the old file or the new one.
             var temporary = path + ".tmp";
@@ -66,7 +71,19 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         }
     }
 
-    private static string Key(MediaKind kind, int tmdbId) => $"{kind}-{tmdbId}";
+    private static string Key(TmdbId tmdbId) => $"{tmdbId.Kind}-{tmdbId.Number}";
+
+    private static TimeSpan Lifetime(IReadOnlyList<Voice> voices) => voices.Count > 0 ? _foundLifetime : _emptyLifetime;
+
+    private bool IsCurrent(Entry entry) => clock.GetUtcNow() < entry.Expires;
+
+    private Entry? Find(TmdbId tmdbId)
+    {
+        lock (_lock)
+        {
+            return Load().GetValueOrDefault(Key(tmdbId));
+        }
+    }
 
     private Dictionary<string, Entry> Load() => _entries ??= Read();
 

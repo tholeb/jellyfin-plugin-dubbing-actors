@@ -55,6 +55,74 @@ public class VoiceCreditsTests
     }
 
     [Fact]
+    public void OrdersVoicesLikeTheActors()
+    {
+        var people = VoiceCredits.Merge(
+            [
+                Person("Director", string.Empty, PersonKind.Director),
+                Person("Zoë Bell", "Trinity", PersonKind.Actor),
+                Person("Keanu Reeves", "Neo", PersonKind.Actor)
+            ],
+            [Dubs("Third", "Unknown"), _neo, Dubs("First", "zoe bell"), Dubs("Fourth", "Nobody")]);
+
+        Assert.Equal(["First", "Jean-Pierre Michaël", "Third", "Fourth"], people.Skip(3).Select(person => person.Name));
+    }
+
+    [Fact]
+    public void OrdersByTheOrderJellyfinShows()
+    {
+        var second = new PersonInfo { Name = "B", Type = PersonKind.Actor, SortOrder = 2 };
+        var first = new PersonInfo { Name = "A", Type = PersonKind.Actor, SortOrder = 1 };
+        var guest = Person("C", string.Empty, PersonKind.GuestStar);
+        var last = Person("D", string.Empty, PersonKind.Actor);
+
+        var people = VoiceCredits.Merge([guest, second, last, first], [Dubs("4", "C"), Dubs("3", "D"), Dubs("2", "B"), Dubs("1", "A")]);
+
+        Assert.Equal(["1", "2", "3", "4"], people.Skip(4).Select(person => person.Name));
+    }
+
+    [Theory]
+    [InlineData("Shérif Woody (voix)")]
+    [InlineData("WOODY")]
+    [InlineData("Buzz / Woody")]
+    public void OrdersAnimationByCharacter(string role)
+    {
+        var people = VoiceCredits.Merge(
+            [Person("Tom Hanks", role, PersonKind.Actor), Person("X", "Rex (voice)", PersonKind.Actor), Person("Y", string.Empty, PersonKind.Actor)],
+            [new Voice("Other", "Bo", null), new Voice("Rex voice", "Rex le dinosaure", null), new Voice("No character", string.Empty, null), _woody]);
+
+        Assert.Equal(["Other", "Jean-Philippe Puymartin", "Rex voice", "No character"], people.Skip(3).Select(person => person.Name));
+    }
+
+    [Fact]
+    public void KeepsAnimationWithOtherCharacterNamesInArticleOrder()
+    {
+        // TMDb in English, Wikipedia in French.
+        var people = VoiceCredits.Merge(
+            [
+                Person("Tom Hanks", "Woody (voice)", PersonKind.Actor),
+                Person("Tim Allen", "Buzz Lightyear (voice)", PersonKind.Actor),
+                Person("Don Rickles", "Mr. Potato Head (voice)", PersonKind.Actor),
+                Person("Wallace Shawn", "Rex (voice)", PersonKind.Actor)
+            ],
+            [_woody, new Voice("Buzz", "Buzz l'Éclair", null), new Voice("Patate", "M. Patate", null), new Voice("Rex", "Rex", null)]);
+
+        Assert.Equal(["Jean-Philippe Puymartin", "Buzz", "Patate", "Rex"], people.Skip(4).Select(person => person.Name));
+    }
+
+    [Fact]
+    public void ReordersVoicesStoredInAnotherOrder()
+    {
+        var trinity = Person("Carrie-Anne Moss", "Trinity", PersonKind.Actor);
+        var voice = Dubs("Danièle Douet", "Carrie-Anne Moss");
+        var stored = VoiceCredits.Merge([trinity, _keanu], [voice, _neo]);
+
+        var people = VoiceCredits.Merge([_keanu, trinity, .. stored.Skip(2)], [voice, _neo]);
+
+        Assert.Equal(["Jean-Pierre Michaël", "Danièle Douet"], people.Skip(2).Select(person => person.Name));
+    }
+
+    [Fact]
     public void RemovesOnlyItsOwnCreditsWhenThereAreNoVoices()
     {
         var actorWithSameSuffix = Person("Tom Hanks", "Woody (voix française)", PersonKind.Actor);
@@ -86,6 +154,8 @@ public class VoiceCreditsTests
     {
         Assert.Equal(expected, DubbingRule.IsDubbed(original, ["jpn", audio]));
     }
+
+    private static Voice Dubs(string actor, string original) => new(actor, "Someone", original);
 
     private static PersonInfo Person(string name, string role, PersonKind type) => new() { Name = name, Role = role, Type = type };
 

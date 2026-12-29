@@ -107,6 +107,15 @@ public sealed class SectionInjectorTests : IDisposable
         Assert.Equal(Page, await response.Content.ReadAsStringAsync());
     }
 
+    // Jellyfin replaces "${...}" in plugin pages with translations, which breaks template strings.
+    [Fact]
+    public void SettingsPageHasNothingJellyfinWouldTranslate()
+    {
+        using var page = new StreamReader(typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin), "Web.configPage.html")!);
+
+        Assert.DoesNotContain("${", page.ReadToEnd(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ServesTheSectionScript()
     {
@@ -122,7 +131,7 @@ public sealed class SectionInjectorTests : IDisposable
     {
         var path = Path.Combine(_web, "cache.json");
         var cache = new VoiceCache(path, TimeProvider.System);
-        cache.Set(MediaKind.Movie, 1, []);
+        cache.Set(new TmdbId(MediaKind.Movie, 1), []);
 
         Assert.IsType<NoContentResult>(new DubbingActorsController(cache).ClearCache());
 

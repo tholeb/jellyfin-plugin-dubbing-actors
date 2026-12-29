@@ -25,6 +25,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             Path.Combine(services.GetRequiredService<IApplicationPaths>().CachePath, "dubbing-actors.json"),
             services.GetRequiredService<TimeProvider>()));
         serviceCollection.AddSingleton<VoiceSource>();
+        serviceCollection.AddSingleton<WaitingItems>();
+        serviceCollection.AddSingleton<MediaReport>();
         serviceCollection.AddSingleton<VoiceSync>();
         serviceCollection.AddHostedService<VoiceSyncWorker>();
         serviceCollection.AddSingleton<IStartupFilter>(new SectionInjector(() => Plugin.Instance?.Configuration.ShowSection ?? true));

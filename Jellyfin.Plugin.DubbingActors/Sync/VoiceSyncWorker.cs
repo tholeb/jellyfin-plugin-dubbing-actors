@@ -17,9 +17,10 @@ namespace Jellyfin.Plugin.DubbingActors.Sync;
 /// </summary>
 /// <param name="libraryManager">Raises the changes.</param>
 /// <param name="sync">Syncs one item.</param>
+/// <param name="waiting">Told what is still to come.</param>
 /// <param name="clock">The time source.</param>
 /// <param name="logger">The logger.</param>
-public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, VoiceSync sync, TimeProvider clock, ILogger<VoiceSyncWorker> logger) : BackgroundService
+public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, VoiceSync sync, WaitingItems waiting, TimeProvider clock, ILogger<VoiceSyncWorker> logger) : BackgroundService
 {
     /// <summary>
     /// How long an item must stay unchanged. Jellyfin raises the event before it writes the item's
@@ -52,6 +53,7 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
         await foreach (var id in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
         {
             await WaitUntilSettledAsync(id, stoppingToken).ConfigureAwait(false);
+            waiting.Remove(id);
             await SyncAsync(id, stoppingToken).ConfigureAwait(false);
         }
     }
@@ -77,6 +79,7 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
             }
         }
 
+        waiting.Add([id]);
         _queue.Writer.TryWrite(id);
     }
 

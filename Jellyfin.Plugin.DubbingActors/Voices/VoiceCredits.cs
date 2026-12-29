@@ -16,9 +16,12 @@ public static partial class VoiceCredits
     /// </summary>
     /// <param name="existing">The item's people.</param>
     /// <param name="voices">The voices it should have.</param>
-    /// <returns>Everyone else in their order, then the voices.</returns>
+    /// <returns>Everyone else in their order, then the voices in the order of the actors they dub.</returns>
     public static IReadOnlyList<PersonInfo> Merge(IReadOnlyList<PersonInfo> existing, IReadOnlyList<Voice> voices)
-        => [.. existing.Where(person => !IsVoice(person)), .. voices.Select(ToPerson)];
+    {
+        var others = existing.Where(person => !IsVoice(person)).ToList();
+        return [.. others, .. new CastOrder(others).Sort(voices).Select(ToPerson)];
+    }
 
     private static PersonInfo ToPerson(Voice voice)
     {

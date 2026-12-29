@@ -10,8 +10,12 @@ A Jellyfin plugin that lists the French voice actors of films and series dubbed 
 
 - Adds voices only to films and series that are **not originally French** and have a **French audio track**.
 - Reads the credits from French Wikipedia, for live-action films as well as animation. Only the dub made in France is used, not the Quebec one.
-- Shows who voices whom: *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*.
+- Shows who voices whom: *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*, in the same order as the cast.
 - Runs after Jellyfin adds or refreshes an item, and once a day for the whole library.
+- Matches the cast cards of the [SleekFin](https://github.com/varunaditya-plus/SleekFin) theme when it is installed.
+- Lists in its settings what was searched, what is being searched and what is waiting:
+
+![The settings page during a run: one series searching, four items waiting](docs/images/settings.png)
 
 ## Install
 

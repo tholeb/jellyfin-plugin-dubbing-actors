@@ -98,15 +98,15 @@ public sealed class VoiceSourceTests : IDisposable
         _web.Answer(Busy(3600));
         using var source = Source();
 
-        Assert.Null(await source.FindAsync(MediaKind.Movie, 603, CancellationToken.None));
-        Assert.Null(await source.FindAsync(MediaKind.Movie, 604, CancellationToken.None));
+        Assert.Null(await source.FindAsync(new TmdbId(MediaKind.Movie, 603), CancellationToken.None));
+        Assert.Null(await source.FindAsync(new TmdbId(MediaKind.Movie, 604), CancellationToken.None));
 
         Assert.Single(_web.Requests); // The second film does not disturb a server that said to come back later.
         Assert.Empty(_clock.Waits);
 
         _clock.Now += TimeSpan.FromHours(1);
         _web.Answer(Wikidata(null));
-        Assert.Empty((await source.FindAsync(MediaKind.Movie, 604, CancellationToken.None))!);
+        Assert.Empty((await source.FindAsync(new TmdbId(MediaKind.Movie, 604), CancellationToken.None))!);
     }
 
     [Fact]
@@ -151,6 +151,19 @@ public sealed class VoiceSourceTests : IDisposable
         Assert.Equal([TimeSpan.FromSeconds(10)], _clock.Waits);
     }
 
+    // Wikipedia may ask for 1 second again and again, which would use up every attempt at once.
+    [Fact]
+    public async Task WaitsLongerThanAVeryShortRetryAfter()
+    {
+        var busy = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        busy.Headers.RetryAfter = new(TimeSpan.FromSeconds(1));
+        _web.Answer(busy, Wikidata(null));
+
+        await Find(MediaKind.Movie, 603);
+
+        Assert.Equal([TimeSpan.FromSeconds(10)], _clock.Waits);
+    }
+
     [Fact]
     public async Task FailsWhenARequestTimesOut()
     {
@@ -171,7 +184,7 @@ public sealed class VoiceSourceTests : IDisposable
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Source().FindAsync(MediaKind.Movie, 603, cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Source().FindAsync(new TmdbId(MediaKind.Movie, 603), cancelled.Token));
     }
 
     [Fact]
@@ -205,7 +218,7 @@ public sealed class VoiceSourceTests : IDisposable
     }
 
     // A new source each time, as after a server restart.
-    private Task<IReadOnlyList<Voice>?> Find(MediaKind kind, int id) => Source().FindAsync(kind, id, CancellationToken.None);
+    private Task<IReadOnlyList<Voice>?> Find(MediaKind kind, int id) => Source().FindAsync(new TmdbId(kind, id), CancellationToken.None);
 
     private VoiceSource Source()
     {
