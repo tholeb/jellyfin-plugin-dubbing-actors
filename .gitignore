@@ -5,3 +5,4 @@ obj/
 artifacts
 jellyfin/
 .venv/
+node_modules/

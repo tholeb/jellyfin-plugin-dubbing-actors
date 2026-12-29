@@ -1,0 +1,11 @@
+{
+  "name": "dubbing-actors-web-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
