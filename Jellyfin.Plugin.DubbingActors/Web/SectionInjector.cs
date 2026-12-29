@@ -39,38 +39,46 @@ public sealed class SectionInjector(Func<bool> isEnabled) : IStartupFilter
             return;
         }
 
+        var page = await CaptureAsync(context, next).ConfigureAwait(false);
+        if (IsPage(context.Response))
+        {
+            page = AddScript(page);
+
+            // These describe the page on disk, not the one we send.
+            context.Response.Headers.Remove(HeaderNames.ETag);
+            context.Response.Headers.Remove(HeaderNames.LastModified);
+            context.Response.ContentLength = page.Length;
+        }
+
+        await context.Response.Body.WriteAsync(page, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]> CaptureAsync(HttpContext context, RequestDelegate next)
+    {
         // Ask for the whole page as plain text: not compressed, not "unchanged", not a part of it.
         foreach (var header in new[] { HeaderNames.AcceptEncoding, HeaderNames.IfNoneMatch, HeaderNames.IfModifiedSince, HeaderNames.Range })
         {
             context.Request.Headers.Remove(header);
         }
 
-        var response = context.Response;
-        var body = response.Body;
+        var body = context.Response.Body;
         using var buffer = new MemoryStream();
-        response.Body = buffer;
+        context.Response.Body = buffer;
         try
         {
             await next(context).ConfigureAwait(false);
         }
         finally
         {
-            response.Body = body;
+            context.Response.Body = body;
         }
 
-        var content = buffer.ToArray();
-        if (response.StatusCode == StatusCodes.Status200OK && response.ContentType?.StartsWith(MediaTypeNames.Text.Html, StringComparison.Ordinal) == true)
-        {
-            content = AddScript(content);
-
-            // These describe the page on disk, not the one we send.
-            response.Headers.Remove(HeaderNames.ETag);
-            response.Headers.Remove(HeaderNames.LastModified);
-            response.ContentLength = content.Length;
-        }
-
-        await body.WriteAsync(content, context.RequestAborted).ConfigureAwait(false);
+        return buffer.ToArray();
     }
+
+    private static bool IsPage(HttpResponse response)
+        => response.StatusCode == StatusCodes.Status200OK
+            && response.ContentType?.StartsWith(MediaTypeNames.Text.Html, StringComparison.Ordinal) == true;
 
     private static byte[] AddScript(byte[] page)
         => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(page).Replace("</body>", Script + "</body>", StringComparison.OrdinalIgnoreCase));

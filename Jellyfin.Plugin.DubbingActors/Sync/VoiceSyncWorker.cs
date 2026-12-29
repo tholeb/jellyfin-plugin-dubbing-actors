@@ -58,26 +58,23 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
 
     private void OnItemChanged(object? sender, ItemChangeEventArgs e)
     {
-        Guid? id = e.Item switch
+        if (e.Item is Movie or Series or Episode)
         {
-            Movie or Series => e.Item.Id,
-            Episode episode => episode.SeriesId,
-            _ => null
-        };
-        if (id is null)
-        {
-            return;
+            Enqueue(e.Item.Id);
         }
+    }
 
-        // Queued once; later changes only push the time back.
+    // Queued once; later changes only push the time back.
+    private void Enqueue(Guid id)
+    {
         var now = clock.GetUtcNow();
-        if (_lastChange.TryAdd(id.Value, now))
+        if (_lastChange.TryAdd(id, now))
         {
-            _queue.Writer.TryWrite(id.Value);
+            _queue.Writer.TryWrite(id);
         }
         else
         {
-            _lastChange[id.Value] = now;
+            _lastChange[id] = now;
         }
     }
 
@@ -100,9 +97,15 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
     {
         try
         {
-            if (libraryManager.GetItemById(id) is { } item)
+            switch (libraryManager.GetItemById(id))
             {
-                await sync.SyncAsync(item, cancellationToken).ConfigureAwait(false);
+                // Looked up now because Jellyfin announces an episode before it knows the series.
+                case Episode episode when episode.SeriesId != Guid.Empty:
+                    Enqueue(episode.SeriesId);
+                    break;
+                case { } item and (Movie or Series):
+                    await sync.SyncAsync(item, cancellationToken).ConfigureAwait(false);
+                    break;
             }
         }
 #pragma warning disable CA1031 // The worker must outlive one bad item.

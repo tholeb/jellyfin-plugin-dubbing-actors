@@ -108,6 +108,7 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
             if (BusyDelay(response) is { } delay)
             {
                 _nextRequest = clock.GetUtcNow() + delay;
+                LogBusy(new Uri(url).Host, delay);
                 if (attempt < Attempts)
                 {
                     continue;
@@ -120,16 +121,10 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
     }
 
     // How long a busy server wants us to wait, or null when it is not busy.
-    private TimeSpan? BusyDelay(HttpResponseMessage response)
-    {
-        if (response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
-        {
-            return null;
-        }
-
-        var header = response.Headers.RetryAfter;
-        return header?.Delta ?? (header?.Date - clock.GetUtcNow()) ?? _defaultDelay;
-    }
+    private static TimeSpan? BusyDelay(HttpResponseMessage response)
+        => response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable
+            ? response.Headers.RetryAfter?.Delta ?? _defaultDelay
+            : null;
 
     private Task WaitForTurnAsync(CancellationToken cancellationToken)
     {
@@ -144,6 +139,9 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Found {Count} French voices for {Kind} {TmdbId} in article {Article}")]
     private partial void LogFound(int count, MediaKind kind, int tmdbId, string? article);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Host} is busy and asked to wait {Delay}")]
+    private partial void LogBusy(string host, TimeSpan delay);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not look up French voices for {Kind} {TmdbId}, will try again later")]
     private partial void LogFailed(Exception exception, MediaKind kind, int tmdbId);

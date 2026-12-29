@@ -34,6 +34,18 @@ public class VoiceCreditsTests
         Assert.Equal("(voix de Keanu Reeves)", person.Role);
     }
 
+    [Theory]
+    [InlineData("Aaron Paul", "Bob (voix d'Aaron Paul)")]
+    [InlineData("Élodie Yung", "Bob (voix d'Élodie Yung)")]
+    [InlineData("Hugo Weaving", "Bob (voix de Hugo Weaving)")]
+    public void ElidesBeforeAVowel(string original, string role)
+    {
+        var people = VoiceCredits.Merge([], [new Voice("X", "Bob", original)]);
+
+        Assert.Equal(role, Assert.Single(people).Role);
+        Assert.Empty(VoiceCredits.Merge(people, []));
+    }
+
     [Fact]
     public void MergingTwiceChangesNothing()
     {

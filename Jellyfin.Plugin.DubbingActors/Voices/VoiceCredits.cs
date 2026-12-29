@@ -22,7 +22,12 @@ public static partial class VoiceCredits
 
     private static PersonInfo ToPerson(Voice voice)
     {
-        var suffix = voice.OriginalActor is null ? "(voix française)" : $"(voix de {voice.OriginalActor})";
+        var suffix = voice.OriginalActor switch
+        {
+            null => "(voix française)",
+            var actor when VowelRegex().IsMatch(actor) => $"(voix d'{actor})",
+            var actor => $"(voix de {actor})"
+        };
         return new PersonInfo
         {
             Name = voice.Actor,
@@ -35,6 +40,9 @@ public static partial class VoiceCredits
         => person.Type == PersonKind.GuestStar && VoiceRoleRegex().IsMatch(person.Role ?? string.Empty);
 
     // Web/voiceSection.js recognises voices by the same suffix.
-    [GeneratedRegex(@"\(voix (?:de .+|française)\)$", RegexOptions.None, 1000)]
+    [GeneratedRegex(@"\(voix (?:de .+|d'.+|française)\)$", RegexOptions.None, 1000)]
     private static partial Regex VoiceRoleRegex();
+
+    [GeneratedRegex("^[aeiouàâéèêëîïôöûü]", RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex VowelRegex();
 }

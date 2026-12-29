@@ -170,10 +170,32 @@ public sealed class VoiceSyncTests : IDisposable
         await worker.StartAsync(CancellationToken.None);
 
         _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = broken });
-        _library.ItemAdded += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = episode });
+
+        // Jellyfin announces an episode before it knows the series.
+        _library.ItemAdded += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = new Episode { Id = episode.Id } });
 
         await Eventually(() => Names(series).Any());
         await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task WorkerSkipsAnEpisodeWithoutSeriesAndOtherItems()
+    {
+        var orphan = Add(new Episode(), null, "fre");
+        var person = Add(new Person(), null);
+        var movie = Movie("603", "en", "fre");
+        using var worker = new VoiceSyncWorker(_library, _sync, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+
+        foreach (var item in new BaseItem[] { orphan, person, movie })
+        {
+            _library.ItemUpdated += Raise.Event<EventHandler<ItemChangeEventArgs>>(_library, new ItemChangeEventArgs { Item = item });
+        }
+
+        await Eventually(() => Names(movie).Any());
+        await worker.StopAsync(CancellationToken.None);
+        _library.DidNotReceive().GetItemById(Guid.Empty);
+        _library.DidNotReceive().GetItemById(person.Id);
     }
 
     private static async Task Eventually(Func<bool> condition)

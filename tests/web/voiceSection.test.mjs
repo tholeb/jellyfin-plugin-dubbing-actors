@@ -22,10 +22,11 @@ const page = (cards = '') => `
 
 const neo = card('Jean-Pierre Michaël', 'Neo (voix de Keanu Reeves)');
 const woody = card('Jean-Philippe Puymartin', 'Woody (voix française)');
+const jesse = card('Alexandre Gillet', "Jesse (voix d'Aaron Paul)");
 const guest = card('Some Guest', 'Themself (voice)');
 
 function open(html) {
-    const { window } = new JSDOM(`<body>${html}</body>`, { runScripts: 'outside-only' });
+    const { window } = new JSDOM(`<style>.cardText { white-space: nowrap; }</style><body>${html}</body>`, { runScripts: 'outside-only' });
     window.eval(script);
     return window.document;
 }
@@ -35,7 +36,7 @@ const title = document => document.querySelector('#guestCastHeader').textContent
 const show = (document, cards) => { document.querySelector('#guestCastContent').innerHTML = cards; };
 
 test('titles the row when every card is a French voice', () => {
-    assert.equal(title(open(page(neo + woody))), 'Voix françaises');
+    assert.equal(title(open(page(neo + woody + jesse))), 'Voix françaises');
 });
 
 test('keeps the title when a real guest star is present', () => {
@@ -71,4 +72,15 @@ test('handles each cached item page on its own', () => {
     const document = open(page(guest) + page(neo));
     const titles = [...document.querySelectorAll('#guestCastHeader')].map(h => h.textContent);
     assert.deepEqual(titles, ['Guest Stars', 'Voix françaises']);
+});
+
+test('lets long roles wrap, in the voices row only', () => {
+    const wraps = html => {
+        const document = open(html);
+        const role = document.querySelector('.cardText-secondary');
+        return document.defaultView.getComputedStyle(role).whiteSpace === 'normal';
+    };
+
+    assert.equal(wraps(page(neo)), true);
+    assert.equal(wraps(page(guest)), false);
 });
