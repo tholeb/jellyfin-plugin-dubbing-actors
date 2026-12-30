@@ -15,7 +15,7 @@ Une extension Jellyfin qui affiche les comédiens de doublage français des film
 - Indique qui double qui : *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*, dans le même ordre que les acteurs.
 - S'exécute quand Jellyfin ajoute ou actualise un média, et une fois par jour pour toute la médiathèque.
 - Reprend le style des cartes d'acteurs du thème [SleekFin](https://github.com/varunaditya-plus/SleekFin) quand il est installé.
-- Liste dans ses réglages ce qui a été recherché, ce qui est en cours et ce qui est en attente :
+- Liste dans ses réglages ce qui a été recherché, ce qui est en cours et ce qui est en attente. La liste se trie, se groupe et se filtre ; chaque ligne mène à l'article de Wikipédia consulté et permet de relancer la recherche :
 
 ![La page de réglages pendant une recherche](docs/images/settings.png)
 
@@ -37,7 +37,7 @@ Vous venez de la version 0.0.0.1 ? Désinstallez-la d'abord : elle a été publi
 - **Vrais invités.** Si un média a à la fois des invités vedettes et des voix, la rangée garde le titre de Jellyfin.
 - **Photos.** Un comédien de doublage n'a une photo que si Jellyfin le connaît déjà.
 - **Première exécution.** Wikipédia limite le rythme des requêtes : une grande médiathèque prend donc du temps. Le journal indique quand l'extension attend.
-- **Voix manquantes ou erronées.** Le plus souvent, l'article de Wikipédia ne les contient pas. Corrigez l'article, utilisez « Effacer les crédits enregistrés » dans les réglages, puis relancez la tâche.
+- **Voix manquantes ou erronées.** Le plus souvent, l'article de Wikipédia ne les contient pas. Ouvrez l'article depuis les réglages, corrigez-le, puis cliquez sur « Rechercher à nouveau ».
 
 ## Développement
 

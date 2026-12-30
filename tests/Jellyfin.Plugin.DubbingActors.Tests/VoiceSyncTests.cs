@@ -1,11 +1,17 @@
 using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.DubbingActors.Api;
 using Jellyfin.Plugin.DubbingActors.Sync;
 using Jellyfin.Plugin.DubbingActors.Voices;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -43,7 +49,7 @@ public sealed class VoiceSyncTests : IDisposable
                 _people[call.Arg<BaseItem>().Id] = call.Arg<IReadOnlyList<PersonInfo>>();
                 return Task.CompletedTask;
             });
-        _cache.Set(new TmdbId(MediaKind.Movie, 603), [_neo]);
+        _cache.Set(new TmdbId(MediaKind.Movie, 603), "Matrix", [_neo]);
     }
 
     public void Dispose()
@@ -121,7 +127,7 @@ public sealed class VoiceSyncTests : IDisposable
         var last = Add(new Episode(), null, lastEpisodeAudio);
         _library.GetItemList(Arg.Is<InternalItemsQuery>(query =>
             query.Recursive && query.AncestorIds.Contains(series.Id) && query.IncludeItemTypes.Contains(BaseItemKind.Episode))).Returns([first, last]);
-        _cache.Set(new TmdbId(MediaKind.Series, 1399), [_neo]);
+        _cache.Set(new TmdbId(MediaKind.Series, 1399), "Matrix", [_neo]);
 
         await _sync.SyncAsync(series, CancellationToken.None);
 
@@ -168,7 +174,7 @@ public sealed class VoiceSyncTests : IDisposable
         var series = Add(new Series { OriginalLanguage = "en" }, "1399");
         var episode = Add(new Episode { SeriesId = series.Id }, null, "fre");
         _library.GetItemList(Arg.Any<InternalItemsQuery>()).Returns([episode]);
-        _cache.Set(new TmdbId(MediaKind.Series, 1399), [_neo]);
+        _cache.Set(new TmdbId(MediaKind.Series, 1399), "Matrix", [_neo]);
         using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
         await worker.StartAsync(CancellationToken.None);
 
@@ -239,7 +245,7 @@ public sealed class VoiceSyncTests : IDisposable
         var found = Movie("603", "en", "fre");
         found.Name = "Matrix";
         found.ProductionYear = 1999;
-        _cache.Set(new TmdbId(MediaKind.Series, 603), []);
+        _cache.Set(new TmdbId(MediaKind.Series, 603), null, []);
         var none = Add(new Series { Name = "Empty" }, "603");
         var failed = Movie("604", "en", "fre");
         await _sync.SyncAsync(failed, CancellationToken.None);
@@ -249,10 +255,10 @@ public sealed class VoiceSyncTests : IDisposable
 
         Assert.Equal(
             [
-                new MediaStatus(found.Id, "Matrix", 1999, MediaKind.Movie, MediaState.Found, 1, _clock.Now),
-                new MediaStatus(none.Id, "Empty", null, MediaKind.Series, MediaState.NotFound, 0, _clock.Now),
-                new MediaStatus(failed.Id, failed.Name, null, MediaKind.Movie, MediaState.Failed, 0, _clock.Now),
-                new MediaStatus(waiting.Id, waiting.Name, null, MediaKind.Movie, MediaState.Waiting, 0, null)
+                new MediaStatus(found.Id, "Matrix", 1999, MediaKind.Movie, MediaState.Found, 1, _clock.Now, "Matrix"),
+                new MediaStatus(none.Id, "Empty", null, MediaKind.Series, MediaState.NotFound, 0, _clock.Now, null),
+                new MediaStatus(failed.Id, failed.Name, null, MediaKind.Movie, MediaState.Failed, 0, _clock.Now, null),
+                new MediaStatus(waiting.Id, waiting.Name, null, MediaKind.Movie, MediaState.Waiting, 0, null, null)
             ],
             Report());
     }
@@ -349,6 +355,80 @@ public sealed class VoiceSyncTests : IDisposable
         Assert.False(_waiting.Contains(movie.Id));
         await worker.StopAsync(CancellationToken.None);
     }
+
+    [Fact]
+    public async Task SearchesAMediaAgainOnRequest()
+    {
+        var movie = Movie("603", "en", "fre");
+        _people[movie.Id] = VoiceCredits.Merge([], [_neo]);
+        Library(movie);
+        var searched = _clock.Now;
+        _clock.Now += TimeSpan.FromDays(1);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
+
+        Assert.IsType<AcceptedResult>(Controller().SearchAgain(movie.Id, _library, worker));
+
+        Assert.Equal((MediaState.Waiting, searched, "Matrix"), (Report()[0].State, Report()[0].SearchedAt, Report()[0].Article));
+        _web.Answer(new HttpResponseMessage { Content = new StringContent("""{"results":{"bindings":[]}}""") });
+        await worker.StartAsync(CancellationToken.None);
+        await Eventually(() => Report()[0].State == MediaState.NotFound && !Names(movie).Any());
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task KeepsTheVoicesWhenTheRequestedSearchFails()
+    {
+        var movie = Movie("603", "en", "fre");
+        _people[movie.Id] = VoiceCredits.Merge([], [_neo]);
+        Library(movie);
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+
+        Controller().SearchAgain(movie.Id, _library, worker);
+
+        await Eventually(() => Report()[0].State == MediaState.Failed);
+        Assert.Equal(["Jean-Pierre Michaël"], Names(movie));
+        Assert.Equal("Matrix", Report()[0].Article);
+        await worker.StopAsync(CancellationToken.None);
+
+        // The worker is stopped, so the next request stays in the queue.
+        Controller().SearchAgain(movie.Id, _library, worker);
+        Assert.Equal(MediaState.Waiting, Report()[0].State);
+    }
+
+    [Fact]
+    public void RefusesToSearchWhatCannotHaveVoices()
+    {
+        using var worker = new VoiceSyncWorker(_library, _sync, _waiting, _clock, NullLogger<VoiceSyncWorker>.Instance);
+        var withoutTmdbId = Movie(null, "en", "fre");
+        var episode = Add(new Episode(), "603", "fre");
+
+        foreach (var id in new[] { withoutTmdbId.Id, episode.Id, Guid.NewGuid() })
+        {
+            Assert.IsType<NotFoundResult>(Controller().SearchAgain(id, _library, worker));
+            Assert.False(_waiting.Contains(id));
+        }
+
+        Assert.NotNull(_cache.Get(new TmdbId(MediaKind.Movie, 603)));
+    }
+
+    // Two workers would leave the settings page queueing in one that never runs.
+    [Fact]
+    public void TheSettingsPageAndTheServerShareOneWorker()
+    {
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(_library)
+            .AddSingleton(_media)
+            .AddSingleton(Substitute.For<IHttpClientFactory>())
+            .AddSingleton(Substitute.For<IApplicationPaths>());
+        new PluginServiceRegistrator().RegisterServices(services, Substitute.For<IServerApplicationHost>());
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Same(provider.GetRequiredService<VoiceSyncWorker>(), provider.GetServices<IHostedService>().Single());
+    }
+
+    private DubbingActorsController Controller() => new(_cache);
 
     private IReadOnlyList<MediaStatus> Report() => new MediaReport(_library, _source, _waiting).Get();
 

@@ -47,6 +47,27 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
         return base.StopAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Queues an item once; later calls only push its time back.
+    /// </summary>
+    /// <param name="id">The item ID.</param>
+    public void Enqueue(Guid id)
+    {
+        // Loops when the worker takes the item in between: writing the time without queueing would
+        // leave the item marked as queued forever.
+        var now = clock.GetUtcNow();
+        while (!_lastChange.TryAdd(id, now))
+        {
+            if (_lastChange.TryGetValue(id, out var previous) && _lastChange.TryUpdate(id, now, previous))
+            {
+                return;
+            }
+        }
+
+        waiting.Add([id]);
+        _queue.Writer.TryWrite(id);
+    }
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -64,23 +85,6 @@ public sealed partial class VoiceSyncWorker(ILibraryManager libraryManager, Voic
         {
             Enqueue(e.Item.Id);
         }
-    }
-
-    // Queued once; later changes only push the time back. Loops when the worker takes the item in between:
-    // writing the time without queueing would leave the item marked as queued forever.
-    private void Enqueue(Guid id)
-    {
-        var now = clock.GetUtcNow();
-        while (!_lastChange.TryAdd(id, now))
-        {
-            if (_lastChange.TryGetValue(id, out var previous) && _lastChange.TryUpdate(id, now, previous))
-            {
-                return;
-            }
-        }
-
-        waiting.Add([id]);
-        _queue.Writer.TryWrite(id);
     }
 
     private async Task WaitUntilSettledAsync(Guid id, CancellationToken cancellationToken)

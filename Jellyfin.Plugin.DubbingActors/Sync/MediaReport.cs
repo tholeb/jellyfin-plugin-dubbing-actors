@@ -30,11 +30,11 @@ public sealed class MediaReport(ILibraryManager libraryManager, VoiceSource sour
         var result = source.GetResult(tmdbId);
         if (result is not { IsCurrent: true } && waiting.Contains(item.Id))
         {
-            result = new VoiceSearch(MediaState.Waiting, 0, result?.SearchedAt, false);
+            result = new VoiceSearch(MediaState.Waiting, 0, result?.SearchedAt, false, result?.Article);
         }
 
         return result is null
             ? null
-            : new MediaStatus(item.Id, item.Name, item.ProductionYear, tmdbId.Kind, result.State, result.Voices, result.SearchedAt);
+            : new MediaStatus(item.Id, item.Name, item.ProductionYear, tmdbId.Kind, result.State, result.Voices, result.SearchedAt, result.Article);
     }
 }
