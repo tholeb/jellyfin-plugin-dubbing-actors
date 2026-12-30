@@ -13,6 +13,12 @@ on:
     - cron: '24 2 * * 4'
   workflow_dispatch:
 
+# Uploading the results of a push needs write access; the default token is read-only.
+permissions:
+  contents: read
+  packages: read
+  security-events: write
+
 jobs:
   call:
     uses: jellyfin/jellyfin-meta-plugins/.github/workflows/scan-codeql.yaml@master
