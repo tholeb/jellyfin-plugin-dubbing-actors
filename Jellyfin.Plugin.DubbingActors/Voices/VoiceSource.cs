@@ -57,7 +57,7 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
             var voices = article is null
                 ? []
                 : WikitextParser.Parse(await ReadArticleAsync(article, cancellationToken).ConfigureAwait(false));
-            cache.Set(tmdbId, voices);
+            cache.Set(tmdbId, article, voices);
             _failures.TryRemove(tmdbId, out _);
             LogFound(voices.Count, tmdbId.Kind, tmdbId.Number, article);
             return voices;
@@ -82,14 +82,15 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
     /// <returns>Its result, or null when it was never searched.</returns>
     public VoiceSearch? GetResult(TmdbId tmdbId)
     {
+        var known = cache.GetResult(tmdbId);
         if (tmdbId == _searching)
         {
-            return new VoiceSearch(MediaState.Searching, 0, null, true);
+            return new VoiceSearch(MediaState.Searching, 0, null, true, known?.Article);
         }
 
         return _failures.TryGetValue(tmdbId, out var failedAt)
-            ? new VoiceSearch(MediaState.Failed, 0, failedAt, false)
-            : cache.GetResult(tmdbId);
+            ? new VoiceSearch(MediaState.Failed, 0, failedAt, false, known?.Article)
+            : known;
     }
 
     // Network trouble, a timeout, or an answer that does not have the expected shape.

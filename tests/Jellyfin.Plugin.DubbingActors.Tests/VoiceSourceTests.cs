@@ -248,6 +248,61 @@ public sealed class VoiceSourceTests : IDisposable
         Assert.Empty((await Find(MediaKind.Movie, 603))!);
     }
 
+    [Fact]
+    public async Task RemembersWhichArticleItRead()
+    {
+        var movie = new TmdbId(MediaKind.Movie, 603);
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/Matrix_%28film%29"), Wikipedia("No credits here."));
+        await Find(MediaKind.Movie, 603);
+        using var source = Source();
+
+        Assert.Equal("Matrix_(film)", source.GetResult(movie)?.Article);
+
+        _clock.Now += TimeSpan.FromDays(8);
+        string? during = null;
+        _web.OnRequest = () => during = source.GetResult(movie)?.Article;
+        Assert.Null(await source.FindAsync(movie, CancellationToken.None));
+        Assert.Equal("Matrix_(film)", during);
+        Assert.Equal((MediaState.Failed, "Matrix_(film)"), (source.GetResult(movie)?.State, source.GetResult(movie)?.Article));
+    }
+
+    [Fact]
+    public async Task AsksAgainOnceAnAnswerIsMarkedOutdated()
+    {
+        var movie = new TmdbId(MediaKind.Movie, 603);
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+        await Find(MediaKind.Movie, 603);
+        var before = new VoiceCache(_file, _clock).GetResult(movie);
+
+        new VoiceCache(_file, _clock).MarkOutdated(movie);
+
+        Assert.Equal(before! with { IsCurrent = false }, new VoiceCache(_file, _clock).GetResult(movie));
+        _web.Answer(Wikidata(null));
+        Assert.Empty((await Find(MediaKind.Movie, 603))!);
+        Assert.True(new VoiceCache(_file, _clock).GetResult(movie)?.IsCurrent);
+    }
+
+    [Fact]
+    public void HasNothingToMarkOutdatedForAnUnknownMovie()
+    {
+        var cache = new VoiceCache(_file, _clock);
+
+        cache.MarkOutdated(new TmdbId(MediaKind.Movie, 603));
+
+        Assert.Null(cache.GetResult(new TmdbId(MediaKind.Movie, 603)));
+    }
+
+    // Version 1.1 did not save the article, so its voices would have no link for up to 30 days.
+    [Fact]
+    public async Task AsksAgainForVoicesSavedWithoutTheirArticle()
+    {
+        await File.WriteAllTextAsync(_file, """{"Movie-603":{"Expires":"2027-01-20T00:00:00+00:00","Voices":[{"Actor":"A","Character":"B","OriginalActor":null}]}}""");
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+        Assert.Equal("X", new VoiceCache(_file, _clock).GetResult(new TmdbId(MediaKind.Movie, 603))?.Article);
+    }
+
     // A new source each time, as after a server restart.
     private Task<IReadOnlyList<Voice>?> Find(MediaKind kind, int id) => Source().FindAsync(new TmdbId(kind, id), CancellationToken.None);
 

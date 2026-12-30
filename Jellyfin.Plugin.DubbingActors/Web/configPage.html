@@ -1,4 +1,20 @@
-<div id="DubbingActorsConfigPage" lang="fr" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox">
+<div id="DubbingActorsConfigPage" lang="fr" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-checkbox,emby-input,emby-select">
+    <style>
+        #MediaTools { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
+        #MediaTools > * { flex: 1 1 14em; }
+        #MediaScroller { max-height: 60vh; overflow: auto; }
+        #MediaTable { width: 100%; border-collapse: collapse; }
+        #MediaTable th, #MediaTable td { padding: .4em .8em .4em 0; text-align: start; }
+        #MediaTable thead th { position: sticky; top: 0; z-index: 1; background: #101010; background: var(--jf-palette-background-default, #101010); white-space: nowrap; }
+        #MediaTable tbody tr + tr > * { border-top: 1px solid rgba(128, 128, 128, .25); }
+        #MediaTable .tableToggle { padding: .3em 0; border: 0; background: none; color: inherit; font: inherit; font-weight: bold; cursor: pointer; }
+        #MediaTable th[aria-sort="ascending"] .tableToggle::after { content: " ▲"; }
+        #MediaTable th[aria-sort="descending"] .tableToggle::after { content: " ▼"; }
+        #MediaTable .tableToggle[aria-expanded="true"]::before { content: "▾ "; }
+        #MediaTable .tableToggle[aria-expanded="false"]::before { content: "▸ "; }
+        #MediaTable .raised { margin: 0; white-space: nowrap; }
+        #MediaTable .raised:disabled { opacity: .4; cursor: default; }
+    </style>
     <div data-role="content">
         <div class="content-primary">
             <h1>Dubbing Actors</h1>
@@ -14,16 +30,28 @@
                 <button is="emby-button" type="submit" class="raised button-submit block"><span>Sauvegarder</span></button>
             </form>
             <h2>Crédits</h2>
-            <p>Les crédits sont conservés 30 jours. Pour prendre en compte une modification récente de Wikipédia, effacez-les, puis lancez la tâche planifiée « Rechercher les voix françaises ».</p>
+            <p>Les crédits sont conservés 30 jours. Pour prendre en compte une modification récente de Wikipédia, effacez-les, puis lancez la tâche planifiée « Rechercher les voix françaises ». Pour un seul média, utilisez « Rechercher à nouveau » dans la liste.</p>
             <button is="emby-button" type="button" id="ClearCache" class="raised block"><span>Effacer les crédits enregistrés</span></button>
             <h2>Médias</h2>
             <p>Films et séries dont les voix ont été recherchées sur Wikipédia, et ceux qui restent à vérifier. Les médias qui ne sont pas doublés en français ne sont pas recherchés et n'apparaissent donc pas ici.</p>
             <p id="MediaSummary" role="status"></p>
-            <div id="MediaScroller" style="max-height: 60vh; overflow: auto;" hidden>
-                <table style="width: 100%; border-collapse: collapse; text-align: start;">
-                    <thead><tr><th scope="col" align="left">Titre</th><th scope="col" align="left">État</th><th scope="col" align="left">Dernière recherche</th></tr></thead>
-                    <tbody id="MediaRows"></tbody>
-                </table>
+            <div id="MediaList" hidden>
+                <div id="MediaTools">
+                    <div class="inputContainer"><input is="emby-input" type="search" id="MediaFilter" label="Filtrer par titre" autocomplete="off" /></div>
+                    <div class="selectContainer">
+                        <select is="emby-select" id="MediaGroup" label="Grouper par">
+                            <option value="">Aucun groupe</option>
+                            <option value="State">État</option>
+                            <option value="Kind">Type</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="MediaScroller">
+                    <table id="MediaTable">
+                        <thead><tr></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -49,59 +77,203 @@
             // No template strings on this page: Jellyfin takes a dollar sign with braces for a translation key.
             // In the order they are listed.
             const states = {
-                Searching: () => 'Recherche en cours',
-                Waiting: () => 'En attente',
-                Failed: () => 'Échec de la recherche, nouvel essai prévu',
-                Found: media => media.Voices + ' voix',
-                NotFound: () => 'Aucune voix française indiquée'
+                Searching: { group: 'En cours', text: () => 'Recherche en cours', busy: true },
+                Waiting: { group: 'En attente', text: () => 'En attente', busy: true },
+                Failed: { group: 'En échec', text: () => 'Échec de la recherche, nouvel essai prévu' },
+                Found: { group: 'Avec voix', text: media => media.Voices + ' voix' },
+                NotFound: { group: 'Sans voix', text: () => 'Aucune voix française indiquée' }
             };
-            const summaries = { Searching: 'en cours', Waiting: 'en attente', Failed: 'en échec', Found: 'avec voix', NotFound: 'sans voix' };
-            const order = Object.keys(states);
+            const kinds = { Movie: { group: 'Films', text: 'Film' }, Series: { group: 'Séries', text: 'Série' } };
+            const groups = { State: states, Kind: kinds };
+            const rank = (field, media) => Object.keys(groups[field]).indexOf(media[field]);
+
+            const make = (tag, properties, ...children) => {
+                const element = Object.assign(document.createElement(tag), properties);
+                element.append(...children);
+                return element;
+            };
+
+            const articleTitle = media => (media.Article ?? '').replaceAll('_', ' ');
+
+            const titleLink = media => make('a', {
+                href: '#/details?id=' + media.Id + '&serverId=' + ApiClient.serverId(),
+                className: 'button-link',
+                textContent: media.Name + (media.Year ? ' (' + media.Year + ')' : '')
+            });
+
+            const articleLink = media => media.Article ? make('a', {
+                href: 'https://fr.wikipedia.org/wiki/' + encodeURIComponent(media.Article),
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                className: 'button-link',
+                textContent: articleTitle(media)
+            }) : '';
+
+            const searchButton = media => {
+                const button = make('button', { type: 'button', className: 'raised emby-button', textContent: 'Rechercher à nouveau', disabled: Boolean(states[media.State].busy) });
+                button.setAttribute('aria-label', 'Rechercher à nouveau : ' + media.Name);
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+                    await run(() => ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('DubbingActors/Media/' + media.Id + '/Search') }));
+                    await keepShowingMedia();
+                });
+                return button;
+            };
+
+            // A column without a value to sort by cannot be sorted.
+            const columns = [
+                { title: 'Titre', value: media => media.Name, show: titleLink },
+                { title: 'Type', value: media => rank('Kind', media), show: media => kinds[media.Kind].text },
+                { title: 'État', value: media => rank('State', media), show: media => states[media.State].text(media) },
+                { title: 'Article Wikipédia', value: articleTitle, show: articleLink },
+                { title: 'Dernière recherche', value: media => media.SearchedAt, show: media => media.SearchedAt ? new Date(media.SearchedAt).toLocaleString('fr') : '' },
+                { title: 'Action', show: searchButton }
+            ];
+
+            let list = [];
+            const view = { sortedBy: columns[2], descending: false, group: '', filter: '', folded: new Set() };
+
+            // Empty values come last in both directions.
+            const compare = (a, b, descending) => {
+                const empty = value => value === null || value === undefined || value === '';
+                if (empty(a) || empty(b)) {
+                    return empty(a) - empty(b);
+                }
+                const result = typeof a === 'number' ? a - b : a.localeCompare(b, 'fr', { numeric: true });
+                return descending ? -result : result;
+            };
+
+            const inOrder = (a, b) => (view.group ? rank(view.group, a) - rank(view.group, b) : 0)
+                || compare(view.sortedBy.value(a), view.sortedBy.value(b), view.descending)
+                || compare(a.SearchedAt, b.SearchedAt, true)
+                || compare(a.Name, b.Name, false);
+
+            // Without case and accents.
+            const simplify = text => (text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
             const mediaRow = media => {
-                const link = document.createElement('a');
-                link.href = '#/details?id=' + media.Id + '&serverId=' + ApiClient.serverId();
-                link.className = 'button-link';
-                link.textContent = media.Name + (media.Year ? ' (' + media.Year + ')' : '');
-                const searched = media.SearchedAt ? new Date(media.SearchedAt).toLocaleString('fr') : '';
-                const row = document.createElement('tr');
-                for (const content of [link, states[media.State](media), searched]) {
-                    const cell = document.createElement('td');
-                    cell.style.padding = '.4em .8em .4em 0';
-                    cell.append(content);
-                    row.append(cell);
-                }
+                const row = make('tr', {}, ...columns.map(column => make('td', {}, column.show(media))));
+                row.dataset.id = media.Id;
                 return row;
             };
 
-            const showMedia = async () => {
-                const list = await ApiClient.getJSON(ApiClient.getUrl('DubbingActors/Media'));
-                list.sort((a, b) => order.indexOf(a.State) - order.indexOf(b.State)
-                    || (b.SearchedAt ?? '').localeCompare(a.SearchedAt ?? '')
-                    || (a.Name ?? '').localeCompare(b.Name ?? '', 'fr'));
-                page.querySelector('#MediaSummary').textContent = order
-                    .map(state => [list.filter(media => media.State === state).length, summaries[state]])
+            const groupRow = (key, size) => {
+                const id = view.group + ' ' + key;
+                const button = make('button', { type: 'button', className: 'tableToggle', textContent: groups[view.group][key].group + ' (' + size + ')' });
+                button.setAttribute('aria-expanded', !view.folded.has(id));
+                button.addEventListener('click', () => {
+                    if (!view.folded.delete(id)) {
+                        view.folded.add(id);
+                    }
+                    render();
+                });
+                const row = make('tr', {}, make('th', { colSpan: columns.length, scope: 'rowgroup' }, button));
+                row.dataset.id = id;
+                return row;
+            };
+
+            const rows = () => {
+                const shown = list.filter(media => simplify(media.Name).includes(simplify(view.filter))).sort(inOrder);
+                if (shown.length === 0) {
+                    return [make('tr', {}, make('td', { colSpan: columns.length, textContent: 'Aucun titre ne correspond.' }))];
+                }
+                if (!view.group) {
+                    return shown.map(mediaRow);
+                }
+                return Object.keys(groups[view.group]).flatMap(key => {
+                    const members = shown.filter(media => media[view.group] === key);
+                    if (members.length === 0) {
+                        return [];
+                    }
+                    return [groupRow(key, members.length), ...(view.folded.has(view.group + ' ' + key) ? [] : members.map(mediaRow))];
+                });
+            };
+
+            const body = page.querySelector('#MediaTable tbody');
+            const focusable = row => [...row.querySelectorAll('a, button')];
+
+            const render = () => {
+                for (const { column, header } of headers) {
+                    if (column === view.sortedBy) {
+                        header.setAttribute('aria-sort', view.descending ? 'descending' : 'ascending');
+                    } else {
+                        header.removeAttribute('aria-sort');
+                    }
+                }
+
+                // The rows are replaced, which would throw keyboard users back to the top of the page.
+                const focusedRow = body.contains(document.activeElement) ? document.activeElement.closest('tr') : null;
+                const position = focusedRow ? focusable(focusedRow).indexOf(document.activeElement) : -1;
+                body.replaceChildren(...rows());
+                if (focusedRow) {
+                    const row = [...body.rows].find(candidate => candidate.dataset.id === focusedRow.dataset.id);
+                    if (row) {
+                        focusable(row)[position]?.focus({ preventScroll: true });
+                    }
+                }
+            };
+
+            const showMedia = () => {
+                page.querySelector('#MediaSummary').textContent = Object.keys(states)
+                    .map(state => [list.filter(media => media.State === state).length, states[state].group.toLowerCase()])
                     .filter(([count]) => count > 0)
                     .map(([count, summary]) => count + ' ' + summary)
                     .join(' · ') || 'Aucune recherche pour l\'instant. Lancez la tâche planifiée « Rechercher les voix françaises » pour commencer.';
-                page.querySelector('#MediaRows').replaceChildren(...list.map(mediaRow));
-                page.querySelector('#MediaScroller').hidden = list.length === 0;
+                page.querySelector('#MediaList').hidden = list.length === 0;
+                render();
             };
 
-            // Asks again only after an answer, so a slow server is not flooded.
+            // Asks again only after an answer, so a slow server is not flooded. Only the latest call counts.
             let timer;
+            let latest = 0;
             const keepShowingMedia = async () => {
                 clearTimeout(timer);
+                const call = ++latest;
+                let answer = null;
                 try {
-                    await showMedia();
+                    answer = await ApiClient.getJSON(ApiClient.getUrl('DubbingActors/Media'));
                 } catch (error) {
                     console.error('Dubbing Actors:', error);
+                }
+                if (call !== latest) {
+                    return;
+                }
+                if (answer) {
+                    list = answer;
+                    showMedia();
+                } else {
                     page.querySelector('#MediaSummary').textContent = 'Impossible de charger la liste.';
                 }
                 if (page.isConnected && !page.classList.contains('hide')) {
                     timer = setTimeout(keepShowingMedia, 10000);
                 }
             };
+
+            const headers = columns.map(column => {
+                const header = make('th', { scope: 'col' });
+                if (column.value) {
+                    const button = make('button', { type: 'button', className: 'tableToggle', textContent: column.title });
+                    button.addEventListener('click', () => {
+                        view.descending = view.sortedBy === column && !view.descending;
+                        view.sortedBy = column;
+                        render();
+                    });
+                    header.append(button);
+                } else {
+                    header.textContent = column.title;
+                }
+                return { column, header };
+            });
+            page.querySelector('#MediaTable thead tr').append(...headers.map(({ header }) => header));
+
+            page.querySelector('#MediaFilter').addEventListener('input', event => {
+                view.filter = event.target.value;
+                render();
+            });
+            page.querySelector('#MediaGroup').addEventListener('change', event => {
+                view.group = event.target.value;
+                render();
+            });
 
             page.addEventListener('pagehide', () => clearTimeout(timer));
             page.addEventListener('pageshow', () => {

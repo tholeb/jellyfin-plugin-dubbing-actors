@@ -39,25 +39,37 @@ public sealed class VoiceCache(string path, TimeProvider clock)
                 entry.Voices.Count > 0 ? MediaState.Found : MediaState.NotFound,
                 entry.Voices.Count,
                 entry.Expires - Lifetime(entry.Voices),
-                IsCurrent(entry))
+                IsCurrent(entry),
+                entry.Article)
             : null;
 
     /// <summary>
     /// Remembers voices.
     /// </summary>
     /// <param name="tmdbId">The film or series.</param>
+    /// <param name="article">The title of the Wikipedia article they come from, or null when there is none.</param>
     /// <param name="voices">The voices found.</param>
-    public void Set(TmdbId tmdbId, IReadOnlyList<Voice> voices)
+    public void Set(TmdbId tmdbId, string? article, IReadOnlyList<Voice> voices)
     {
         ArgumentNullException.ThrowIfNull(voices);
         lock (_lock)
         {
-            Load()[Key(tmdbId)] = new Entry(clock.GetUtcNow() + Lifetime(voices), voices, _version);
+            Save(tmdbId, new Entry(clock.GetUtcNow() + Lifetime(voices), voices, article, _version));
+        }
+    }
 
-            // Written aside then moved, so a crash leaves the old file or the new one.
-            var temporary = path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_entries));
-            File.Move(temporary, path, overwrite: true);
+    /// <summary>
+    /// Makes the next lookup ask again. What is remembered can still be described until then.
+    /// </summary>
+    /// <param name="tmdbId">The film or series.</param>
+    public void MarkOutdated(TmdbId tmdbId)
+    {
+        lock (_lock)
+        {
+            if (Find(tmdbId) is { } entry)
+            {
+                Save(tmdbId, entry with { IsOutdated = true });
+            }
         }
     }
 
@@ -77,9 +89,11 @@ public sealed class VoiceCache(string path, TimeProvider clock)
 
     private static TimeSpan Lifetime(IReadOnlyList<Voice> voices) => voices.Count > 0 ? _foundLifetime : _emptyLifetime;
 
-    // Another version of the plugin may find voices that this one did not, or the reverse.
+    // Version 1.1 saved voices without their article: asking again finds it.
+    // Another version may find voices where this one found none, or the reverse.
     private bool IsCurrent(Entry entry)
-        => clock.GetUtcNow() < entry.Expires && (entry.Voices.Count > 0 || entry.Version == _version);
+        => !entry.IsOutdated && clock.GetUtcNow() < entry.Expires
+            && (entry.Voices.Count > 0 ? entry.Article is not null : entry.Version == _version);
 
     private Entry? Find(TmdbId tmdbId)
     {
@@ -87,6 +101,16 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         {
             return Load().GetValueOrDefault(Key(tmdbId));
         }
+    }
+
+    private void Save(TmdbId tmdbId, Entry entry)
+    {
+        Load()[Key(tmdbId)] = entry;
+
+        // Written aside then moved, so a crash leaves the old file or the new one.
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(_entries));
+        File.Move(temporary, path, overwrite: true);
     }
 
     private Dictionary<string, Entry> Load() => _entries ??= Read();
@@ -103,5 +127,10 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         }
     }
 
-    private sealed record Entry(DateTimeOffset Expires, IReadOnlyList<Voice> Voices, string? Version = null);
+    private sealed record Entry(
+        DateTimeOffset Expires,
+        IReadOnlyList<Voice> Voices,
+        string? Article = null,
+        string? Version = null,
+        bool IsOutdated = false);
 }
