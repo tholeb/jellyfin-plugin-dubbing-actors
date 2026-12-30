@@ -50,6 +50,46 @@ public sealed class VoiceSourceTests : IDisposable
         Assert.DoesNotContain("P144", _web.Requests[1], StringComparison.Ordinal);
     }
 
+    // La captura (2026) has no French article, but the pages of its voice actors credit them.
+    [Fact]
+    public async Task ReadsVoiceActorsPagesWhenAMovieHasNoFrenchArticle()
+    {
+        _web.Answer(
+            WikidataEnglish("https://en.wikipedia.org/wiki/Facing_El_Chapo"),
+            VoiceActors(
+                ("Pascal Casanova", "== Doublage ==\n* 2026 : ''{{Lien|trad=Facing El Chapo|fr=La Captura}}'' : El Chapo ({{Lien|langue=es|Héctor Kotsifakis}})"),
+                ("Boris Rehlinger", "== Doublage ==\n* 2026 : ''{{Lien|trad=Facing El Chapo|fr=La Captura}}'' : Hector Rosales (Noé Hernández)")));
+
+        Assert.Equal(
+            [new Voice("Boris Rehlinger", "Hector Rosales", "Noé Hernández"), new Voice("Pascal Casanova", "El Chapo", "Héctor Kotsifakis")],
+            await Find(MediaKind.Movie, 1621552));
+        Assert.Contains("insource:\"Facing El Chapo\" incategory:\"Acteur français de doublage|", _web.Requests[1], StringComparison.Ordinal);
+        Assert.Equal("Spécial:Recherche/insource:\"Facing El Chapo\"", Source().GetResult(new TmdbId(MediaKind.Movie, 1621552))?.Article);
+
+        await Find(MediaKind.Movie, 1621552);
+        Assert.Equal(2, _web.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FindsNoVoicesWhenNoVoiceActorCreditsTheMovie()
+    {
+        _web.Answer(WikidataEnglish("https://en.wikipedia.org/wiki/The_Rescue_(2021_film)"), Json("""{"batchcomplete":true}"""));
+
+        Assert.Empty((await Find(MediaKind.Movie, 680058))!);
+        Assert.Null(Source().GetResult(new TmdbId(MediaKind.Movie, 680058))?.Article);
+    }
+
+    // Part of the pages, or an error, must not be remembered as the whole cast.
+    [Theory]
+    [InlineData("""{"continue":{"rvcontinue":"1|2"},"query":{"pages":[{"title":"A"}]}}""")]
+    [InlineData("""{"error":{"code":"internal_api_error"}}""")]
+    public async Task FailsWhenVoiceActorsPagesAreIncomplete(string body)
+    {
+        _web.Answer(WikidataEnglish("https://en.wikipedia.org/wiki/Facing_El_Chapo"), Json(body));
+
+        Assert.Null(await Find(MediaKind.Movie, 1621552));
+    }
+
     [Fact]
     public async Task SearchesAgainOnlyWhatAnotherVersionDidNotFind()
     {
@@ -316,6 +356,17 @@ public sealed class VoiceSourceTests : IDisposable
     private static HttpResponseMessage Wikidata(string? article) => Json(JsonSerializer.Serialize(new
     {
         results = new { bindings = article is null ? [] : new[] { new { article = new { value = article } } } }
+    }));
+
+    private static HttpResponseMessage WikidataEnglish(string article) => Json(JsonSerializer.Serialize(new
+    {
+        results = new { bindings = new[] { new { english = new { value = article } } } }
+    }));
+
+    private static HttpResponseMessage VoiceActors(params (string Title, string Wikitext)[] pages) => Json(JsonSerializer.Serialize(new
+    {
+        batchcomplete = true,
+        query = new { pages = pages.Select(page => new { title = page.Title, revisions = new[] { new { slots = new { main = new { content = page.Wikitext } } } } }) }
     }));
 
     private static HttpResponseMessage Wikipedia(string wikitext) => Json(JsonSerializer.Serialize(new

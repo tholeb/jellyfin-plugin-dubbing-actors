@@ -53,10 +53,7 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
             }
 
             _searching = tmdbId;
-            var article = await FindArticleAsync(tmdbId, cancellationToken).ConfigureAwait(false);
-            var voices = article is null
-                ? []
-                : WikitextParser.Parse(await ReadArticleAsync(article, cancellationToken).ConfigureAwait(false));
+            var (article, voices) = await SearchAsync(tmdbId, cancellationToken).ConfigureAwait(false);
             cache.Set(tmdbId, article, voices);
             _failures.TryRemove(tmdbId, out _);
             LogFound(voices.Count, tmdbId.Kind, tmdbId.Number, article);
@@ -98,30 +95,71 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
         => exception is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or RegexMatchTimeoutException
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
-    private async Task<string?> FindArticleAsync(TmdbId tmdbId, CancellationToken cancellationToken)
+    private async Task<(string? Article, IReadOnlyList<Voice> Voices)> SearchAsync(TmdbId tmdbId, CancellationToken cancellationToken)
     {
+        var (french, english) = await FindArticlesAsync(tmdbId, cancellationToken).ConfigureAwait(false);
+        if (french is not null)
+        {
+            return (french, WikitextParser.Parse(await ReadArticleAsync(french, cancellationToken).ConfigureAwait(false)));
+        }
+
+        var voices = english is null ? [] : await ReadVoiceActorsAsync(english, cancellationToken).ConfigureAwait(false);
+        return (voices.Count > 0 ? $"Spécial:Recherche/{Mentions(english!)}" : null, voices);
+    }
+
+    private async Task<(string? French, string? English)> FindArticlesAsync(TmdbId tmdbId, CancellationToken cancellationToken)
+    {
+        // A film without a French article can still be in those of its voice actors, which name it by its English article.
+        const string EnglishArticle = "OPTIONAL { ?english schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>. }";
+
         // An anime series without an article is usually covered by the article of the manga it adapts.
         // OPTIONAL starts from the item; a UNION would make Wikidata go through every article.
         const string AdaptedWork = "OPTIONAL { ?item wdt:P31 wd:Q63952888; wdt:P144 ?work. ?adapted schema:about ?work; schema:isPartOf <https://fr.wikipedia.org/>. }";
-        var (property, fallback) = tmdbId.Kind == MediaKind.Movie ? ("P4947", string.Empty) : ("P4983", AdaptedWork);
-        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId.Number}\". OPTIONAL {{ ?own schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} {fallback} BIND(COALESCE(?own, ?adapted) AS ?article) FILTER(BOUND(?article)) }} LIMIT 1";
+        var (property, fallback) = tmdbId.Kind == MediaKind.Movie ? ("P4947", EnglishArticle) : ("P4983", AdaptedWork);
+        var query = $"SELECT ?article ?english WHERE {{ ?item wdt:{property} \"{tmdbId.Number}\". OPTIONAL {{ ?own schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} {fallback} BIND(COALESCE(?own, ?adapted) AS ?article) FILTER(BOUND(?article) || BOUND(?english)) }} ORDER BY DESC(BOUND(?article)) LIMIT 1";
         using var answer = await GetAsync($"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}", cancellationToken).ConfigureAwait(false);
 
-        var url = answer.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
-            .Select(binding => binding.GetProperty("article").GetProperty("value").GetString())
+        return answer.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
+            .Select(binding => (Title(binding, "article"), Title(binding, "english")))
             .FirstOrDefault();
-        return url is null ? null : Uri.UnescapeDataString(url.Split("/wiki/")[^1]);
     }
+
+    private static string? Title(JsonElement binding, string article)
+        => binding.TryGetProperty(article, out var url)
+            ? Uri.UnescapeDataString(url.GetProperty("value").GetString()!.Split("/wiki/")[^1])
+            : null;
+
+    private async Task<IReadOnlyList<Voice>> ReadVoiceActorsAsync(string englishArticle, CancellationToken cancellationToken)
+    {
+        // Only voice actors of the VF: those of Quebec have their own categories.
+        const string VoiceActors = "incategory:\"Acteur français de doublage|Actrice française de doublage|Acteur belge de doublage|Actrice belge de doublage\"";
+        var search = Uri.EscapeDataString($"{Mentions(englishArticle)} {VoiceActors}");
+        using var answer = await GetAsync($"https://fr.wikipedia.org/w/api.php?action=query&generator=search&gsrnamespace=0&gsrlimit=50&gsrsearch={search}&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2", cancellationToken).ConfigureAwait(false);
+
+        // Absent when Wikipedia sent only part of the pages: better no answer than half a cast.
+        _ = answer.RootElement.GetProperty("batchcomplete");
+        return answer.RootElement.TryGetProperty("query", out var query)
+            ? [.. query.GetProperty("pages").EnumerateArray()
+                .Select(page => (Title: page.GetProperty("title").GetString()!, Source: Source(page)))
+                .OrderBy(page => page.Title, StringComparer.Ordinal)
+                .SelectMany(page => FilmographyParser.Parse(page.Title, page.Source, englishArticle.Replace('_', ' ')))
+                .Distinct()]
+            : [];
+    }
+
+    private static string Mentions(string article) => $"insource:\"{article.Replace('_', ' ').Replace("\"", string.Empty, StringComparison.Ordinal)}\"";
 
     private async Task<string> ReadArticleAsync(string title, CancellationToken cancellationToken)
     {
         using var answer = await GetAsync($"https://fr.wikipedia.org/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&redirects=1&format=json&formatversion=2&titles={Uri.EscapeDataString(title)}", cancellationToken).ConfigureAwait(false);
 
-        var page = answer.RootElement.GetProperty("query").GetProperty("pages").EnumerateArray().First();
-        return page.TryGetProperty("revisions", out var revisions)
+        return Source(answer.RootElement.GetProperty("query").GetProperty("pages").EnumerateArray().First());
+    }
+
+    private static string Source(JsonElement page)
+        => page.TryGetProperty("revisions", out var revisions)
             ? revisions.EnumerateArray().First().GetProperty("slots").GetProperty("main").GetProperty("content").GetString() ?? string.Empty
             : string.Empty;
-    }
 
     private async Task<JsonDocument> GetAsync(string url, CancellationToken cancellationToken)
     {

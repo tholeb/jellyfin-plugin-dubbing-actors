@@ -40,6 +40,11 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
    - a table with a character column and a French column. Merged cells count for every row and column
      they cover, and several French columns are several dubs. Without a French heading it is ignored.
    An anime series without an article uses the article of the work it adapts (P144), often the manga.
+   A film without a French article is looked up in the articles of the French and Belgian voice actors
+   that mention its English article, under their "Doublage" heading. They name the film as
+   `{{Lien|trad=English article|fr=French title}}`, which identifies it: a title alone never does.
+   Both `* 2026 : ''film'' : character ([[actor]])` and `* [[Actor]] dans :` above
+   `** ''film'' (2026) : character` are read; a role written `?` is left out. The settings page then links to that search.
    `VF et VQ : elle-même` means the actor dubs themself: credit the original actor.
 3. **How they are stored.** As `GuestStar` people, role `Neo (voix de Keanu Reeves)` (`voix d'` before a vowel), or
    `Woody (voix française)` when there is no original actor. That type plus that suffix identifies
@@ -70,6 +75,7 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
 
 - Jellyfin 12 only: 10.11 has no `OriginalLanguage`.
 - If a film has both real guest stars and voices, the row keeps its original title.
+- A cast put together from the articles of voice actors lists only those who have one that credits the film.
 - Voice actors have no photo unless Jellyfin already knows them.
 
 ## Non-goals
