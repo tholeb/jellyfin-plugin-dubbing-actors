@@ -17,16 +17,17 @@ internal static partial class CastTable
     /// <returns>The credits as written, one for each French cell. None when the table is about something else.</returns>
     public static IEnumerable<Credit> Read(IReadOnlyList<IReadOnlyList<string>> rows)
     {
-        var header = rows.FirstOrDefault(row => row.Any(IsFrench));
-        var character = header is null ? -1 : CharacterColumn(header);
-        if (header is null || character < 0)
+        var headerRow = rows.ToList().FindIndex(row => row.Any(IsFrench));
+        var header = rows.ElementAtOrDefault(headerRow) ?? [];
+        var character = CharacterColumn(header);
+        if (character < 0)
         {
             return [];
         }
 
         var original = OriginalColumn(header);
         var french = Enumerable.Range(0, header.Count).Where(column => IsFrench(header[column])).ToList();
-        return rows.SkipWhile(row => row != header).Skip(1)
+        return rows.Skip(headerRow + 1)
             .Where(row => Cell(row, character) != header[character]) // The second line of a header.
             .SelectMany(row => french.Select(column => new Credit(Cell(row, column), Cell(row, character), Cell(row, original))))
             .Where(credit => credit.Names != credit.Original && credit.Names != credit.Character); // One merged cell: not a French voice.
@@ -40,7 +41,7 @@ internal static partial class CastTable
     private static int CharacterColumn(IReadOnlyList<string> header)
     {
         var named = IndexOf(header, CharacterRegex().IsMatch);
-        return named < 0 && header[0].Length == 0 ? 0 : named;
+        return named < 0 && header.Count > 0 && header[0].Length == 0 ? 0 : named;
     }
 
     // The voices of the original version, rather than those of another dub.
