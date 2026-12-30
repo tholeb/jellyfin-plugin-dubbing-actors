@@ -47,7 +47,11 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
    changes. The script titles the guest row "Voix françaises" when every card in it is a voice.
 7. **Network.** One request at a time, `Retry-After` honoured, generic User-Agent. Results are cached
    30 days, empty ones 7 days, failures never.
-8. **Settings.** On/off for the section, cache clearing. Admin only. No CDN scripts.
+8. **Settings.** On/off for the section, cache clearing, and the media list: sorted, grouped and
+   filtered in the browser, with a link to the article that was read. Admin only. No CDN scripts.
+9. **Searching again.** Marks one remembered answer as outdated and queues the item. The old answer
+   is kept until the new one arrives, so a failed search loses nothing. Voices remembered without
+   their article (version 1.1) count as outdated.
 
 ## Approaches for the section
 
