@@ -28,7 +28,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<WaitingItems>();
         serviceCollection.AddSingleton<MediaReport>();
         serviceCollection.AddSingleton<VoiceSync>();
-        serviceCollection.AddHostedService<VoiceSyncWorker>();
+        serviceCollection.AddSingleton<VoiceSyncWorker>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<VoiceSyncWorker>());
         serviceCollection.AddSingleton<IStartupFilter>(new SectionInjector(() => Plugin.Instance?.Configuration.ShowSection ?? true));
     }
 }

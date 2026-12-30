@@ -13,4 +13,5 @@ namespace Jellyfin.Plugin.DubbingActors.Sync;
 /// <param name="State">How far the search has come.</param>
 /// <param name="Voices">How many voices were found.</param>
 /// <param name="SearchedAt">When it was last searched, or null when it never was.</param>
-public sealed record MediaStatus(Guid Id, string? Name, int? Year, MediaKind Kind, MediaState State, int Voices, DateTimeOffset? SearchedAt);
+/// <param name="Article">The title of the French Wikipedia article last read, or null when none is known.</param>
+public sealed record MediaStatus(Guid Id, string? Name, int? Year, MediaKind Kind, MediaState State, int Voices, DateTimeOffset? SearchedAt, string? Article);

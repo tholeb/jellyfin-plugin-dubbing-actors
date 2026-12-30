@@ -130,18 +130,25 @@ public sealed class SectionInjectorTests : IDisposable
     }
 
     [Fact]
-    public void OnlyAdministratorsCanClearTheCache()
+    public void ClearsTheCache()
     {
         var path = Path.Combine(_web, "cache.json");
         var cache = new VoiceCache(path, TimeProvider.System);
-        cache.Set(new TmdbId(MediaKind.Movie, 1), []);
+        cache.Set(new TmdbId(MediaKind.Movie, 1), null, []);
 
         Assert.IsType<NoContentResult>(new DubbingActorsController(cache).ClearCache());
 
         Assert.False(File.Exists(path));
-        var rule = typeof(DubbingActorsController).GetMethod(nameof(DubbingActorsController.ClearCache))!.GetCustomAttribute<AuthorizeAttribute>();
-        Assert.Equal(Policies.RequiresElevation, rule?.Policy);
     }
+
+    [Theory]
+    [InlineData(nameof(DubbingActorsController.GetMedia))]
+    [InlineData(nameof(DubbingActorsController.SearchAgain))]
+    [InlineData(nameof(DubbingActorsController.ClearCache))]
+    public void OnlyAdministratorsCanUseTheSettingsPageActions(string action)
+        => Assert.Equal(
+            Policies.RequiresElevation,
+            typeof(DubbingActorsController).GetMethod(action)!.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
 
     private async Task<HttpClient> StartAsync(string baseUrl = "", RequestDelegate? last = null)
     {
