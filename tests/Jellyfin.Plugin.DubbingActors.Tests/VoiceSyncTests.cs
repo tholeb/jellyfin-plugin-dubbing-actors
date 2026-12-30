@@ -390,6 +390,10 @@ public sealed class VoiceSyncTests : IDisposable
         Assert.Equal(["Jean-Pierre Michaël"], Names(movie));
         Assert.Equal("Matrix", Report()[0].Article);
         await worker.StopAsync(CancellationToken.None);
+
+        // The worker is stopped, so the next request stays in the queue.
+        Controller().SearchAgain(movie.Id, _library, worker);
+        Assert.Equal(MediaState.Waiting, Report()[0].State);
     }
 
     [Fact]
