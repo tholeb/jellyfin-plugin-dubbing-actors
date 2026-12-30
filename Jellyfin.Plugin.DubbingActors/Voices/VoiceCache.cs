@@ -16,6 +16,8 @@ public sealed class VoiceCache(string path, TimeProvider clock)
     private static readonly TimeSpan _foundLifetime = TimeSpan.FromDays(30);
     private static readonly TimeSpan _emptyLifetime = TimeSpan.FromDays(7);
 
+    private static readonly string _version = typeof(VoiceCache).Assembly.GetName().Version!.ToString();
+
     private readonly Lock _lock = new();
     private Dictionary<string, Entry>? _entries;
 
@@ -50,7 +52,7 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         ArgumentNullException.ThrowIfNull(voices);
         lock (_lock)
         {
-            Load()[Key(tmdbId)] = new Entry(clock.GetUtcNow() + Lifetime(voices), voices);
+            Load()[Key(tmdbId)] = new Entry(clock.GetUtcNow() + Lifetime(voices), voices, _version);
 
             // Written aside then moved, so a crash leaves the old file or the new one.
             var temporary = path + ".tmp";
@@ -75,7 +77,9 @@ public sealed class VoiceCache(string path, TimeProvider clock)
 
     private static TimeSpan Lifetime(IReadOnlyList<Voice> voices) => voices.Count > 0 ? _foundLifetime : _emptyLifetime;
 
-    private bool IsCurrent(Entry entry) => clock.GetUtcNow() < entry.Expires;
+    // Another version of the plugin may find voices that this one did not, or the reverse.
+    private bool IsCurrent(Entry entry)
+        => clock.GetUtcNow() < entry.Expires && (entry.Voices.Count > 0 || entry.Version == _version);
 
     private Entry? Find(TmdbId tmdbId)
     {
@@ -99,5 +103,5 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         }
     }
 
-    private sealed record Entry(DateTimeOffset Expires, IReadOnlyList<Voice> Voices);
+    private sealed record Entry(DateTimeOffset Expires, IReadOnlyList<Voice> Voices, string? Version = null);
 }
