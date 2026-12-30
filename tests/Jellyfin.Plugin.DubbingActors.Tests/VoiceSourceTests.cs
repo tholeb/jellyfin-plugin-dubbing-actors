@@ -37,6 +37,37 @@ public sealed class VoiceSourceTests : IDisposable
         Assert.Contains("wdt:P4983 \"603\"", _web.Requests.Single(), StringComparison.Ordinal);
     }
 
+    // Nana (2006) has no article of its own: its voices are in the article of the manga.
+    [Fact]
+    public async Task FallsBackToTheAdaptedWorkForAnimeSeriesOnly()
+    {
+        _web.Answer(Wikidata(null), Wikidata(null));
+
+        await Find(MediaKind.Series, 56568);
+        await Find(MediaKind.Movie, 603);
+
+        Assert.Contains("wdt:P31 wd:Q63952888; wdt:P144 ?work", _web.Requests[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("P144", _web.Requests[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchesAgainOnlyWhatAnotherVersionDidNotFind()
+    {
+        var version = typeof(VoiceCache).Assembly.GetName().Version!.ToString();
+        _web.Answer(Wikidata(null), Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+        await Find(MediaKind.Movie, 603);
+        await Find(MediaKind.Movie, 604);
+        var saved = await File.ReadAllTextAsync(_file);
+        Assert.Contains(version, saved, StringComparison.Ordinal);
+        await File.WriteAllTextAsync(_file, saved.Replace(version, "1.0.0.0", StringComparison.Ordinal));
+
+        _web.Answer(Wikidata("https://fr.wikipedia.org/wiki/X"), Wikipedia(Matrix));
+
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 603));
+        Assert.Equal([_neo], await Find(MediaKind.Movie, 604));
+        Assert.Equal(5, _web.Requests.Count);
+    }
+
     [Fact]
     public async Task ReturnsNoVoicesForAMissingPage()
     {

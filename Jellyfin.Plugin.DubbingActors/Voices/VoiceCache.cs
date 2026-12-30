@@ -16,6 +16,8 @@ public sealed class VoiceCache(string path, TimeProvider clock)
     private static readonly TimeSpan _foundLifetime = TimeSpan.FromDays(30);
     private static readonly TimeSpan _emptyLifetime = TimeSpan.FromDays(7);
 
+    private static readonly string _version = typeof(VoiceCache).Assembly.GetName().Version!.ToString();
+
     private readonly Lock _lock = new();
     private Dictionary<string, Entry>? _entries;
 
@@ -52,7 +54,7 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         ArgumentNullException.ThrowIfNull(voices);
         lock (_lock)
         {
-            Save(tmdbId, new Entry(clock.GetUtcNow() + Lifetime(voices), voices, article));
+            Save(tmdbId, new Entry(clock.GetUtcNow() + Lifetime(voices), voices, article, _version));
         }
     }
 
@@ -87,9 +89,11 @@ public sealed class VoiceCache(string path, TimeProvider clock)
 
     private static TimeSpan Lifetime(IReadOnlyList<Voice> voices) => voices.Count > 0 ? _foundLifetime : _emptyLifetime;
 
-    // Version 1.1 saved voices without their article. Asking again finds it.
+    // Version 1.1 saved voices without their article: asking again finds it.
+    // Another version may find voices where this one found none, or the reverse.
     private bool IsCurrent(Entry entry)
-        => !entry.IsOutdated && clock.GetUtcNow() < entry.Expires && (entry.Article is not null || entry.Voices.Count == 0);
+        => !entry.IsOutdated && clock.GetUtcNow() < entry.Expires
+            && (entry.Voices.Count > 0 ? entry.Article is not null : entry.Version == _version);
 
     private Entry? Find(TmdbId tmdbId)
     {
@@ -123,5 +127,10 @@ public sealed class VoiceCache(string path, TimeProvider clock)
         }
     }
 
-    private sealed record Entry(DateTimeOffset Expires, IReadOnlyList<Voice> Voices, string? Article = null, bool IsOutdated = false);
+    private sealed record Entry(
+        DateTimeOffset Expires,
+        IReadOnlyList<Voice> Voices,
+        string? Article = null,
+        string? Version = null,
+        bool IsOutdated = false);
 }

@@ -100,8 +100,11 @@ public sealed partial class VoiceSource(IHttpClientFactory httpClientFactory, Vo
 
     private async Task<string?> FindArticleAsync(TmdbId tmdbId, CancellationToken cancellationToken)
     {
-        var property = tmdbId.Kind == MediaKind.Movie ? "P4947" : "P4983";
-        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId.Number}\". ?article schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} LIMIT 1";
+        // An anime series without an article is usually covered by the article of the manga it adapts.
+        // OPTIONAL starts from the item; a UNION would make Wikidata go through every article.
+        const string AdaptedWork = "OPTIONAL { ?item wdt:P31 wd:Q63952888; wdt:P144 ?work. ?adapted schema:about ?work; schema:isPartOf <https://fr.wikipedia.org/>. }";
+        var (property, fallback) = tmdbId.Kind == MediaKind.Movie ? ("P4947", string.Empty) : ("P4983", AdaptedWork);
+        var query = $"SELECT ?article WHERE {{ ?item wdt:{property} \"{tmdbId.Number}\". OPTIONAL {{ ?own schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/>. }} {fallback} BIND(COALESCE(?own, ?adapted) AS ?article) FILTER(BOUND(?article)) }} LIMIT 1";
         using var answer = await GetAsync($"https://query.wikidata.org/sparql?format=json&query={Uri.EscapeDataString(query)}", cancellationToken).ConfigureAwait(false);
 
         var url = answer.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()

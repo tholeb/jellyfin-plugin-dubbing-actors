@@ -1,7 +1,7 @@
 ---
 name: "Dubbing Actors"
 guid: "370603f2-1a41-4560-a299-17d4726cd55b"
-version: "1.1.3.0"
+version: "1.2.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Les comédiens de doublage français de vos films et séries"
@@ -14,5 +14,7 @@ imageUrl: "https://raw.githubusercontent.com/tholeb/jellyfin-plugin-dubbing-acto
 artifacts:
 - "Jellyfin.Plugin.DubbingActors.dll"
 changelog: >
-  La page de réglages, la tâche planifiée et la description de l'extension sont en français.
-  Nouveau logo.
+  Trouve beaucoup plus de voix : lit les tableaux de Wikipédia et d'autres présentations courantes,
+  surtout pour les séries et l'animation japonaise. Dans les réglages, la liste des médias se trie,
+  se groupe et se filtre, mène à l'article consulté et permet de relancer une recherche. Les médias
+  restés sans voix sont recherchés à nouveau après la mise à jour.
