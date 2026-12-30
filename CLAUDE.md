@@ -51,6 +51,6 @@ Text users see (settings page, scheduled task, README, catalogue texts, changelo
 
 1. Set the same four-part version in `build.yaml` (`version`) and `Directory.Build.props` (three fields), and rewrite `changelog` in `build.yaml`, in French. Commit as `chore: prepare release X.Y.Z.0`.
 2. Merge to `master` **before** publishing the GitHub release. 1.1.2.0 was published first and shipped the old package.
-3. Publish a release tagged `X.Y.Z.0`, without a `v`. The publish workflow builds the zip and commits `manifest.json` to `master`; do not add the version there by hand.
+3. Publish a release tagged `X.Y.Z.0`, without a `v`. The publish workflow builds the zip and commits `manifest.json` to `master`; do not add the version there by hand. It stops when the tag is not the version in `build.yaml`.
 
 Never move or reuse a published tag: the catalogue stores each zip's checksum. Use a new version number.

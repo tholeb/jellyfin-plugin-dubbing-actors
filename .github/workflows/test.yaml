@@ -20,11 +20,20 @@ jobs:
   plugin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - run: dotnet test --configuration Release
+
+      # Packaged as for a release, so a broken build.yaml shows here. The zip can be installed to try a change.
+      - run: pipx install jprm==1.1.0
+      - run: mkdir artifacts && jprm plugin build . --output artifacts
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin
+          path: artifacts/*.zip
+          if-no-files-found: error
 
   web:
     runs-on: ubuntu-latest
@@ -32,8 +41,8 @@ jobs:
       run:
         working-directory: tests/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
