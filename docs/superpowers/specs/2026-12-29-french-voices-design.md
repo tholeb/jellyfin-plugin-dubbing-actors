@@ -33,7 +33,13 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
    - `* [[Keanu Reeves]] {{Doublage|VF=Jean-Pierre Michaël|VQ=}} : [[Neo (Matrix)|Neo]]`
    - `* [[Elijah Wood]] <small>(VF : [[Alexandre Gillet]])</small> : [[Frodon Sacquet]]`
    - the same with `{{VF}}` for `VF`, or `; VQ : ...` after it
-   - `* [[Richard Darbois]] : Buzz l'Éclair` under a "Voix françaises" heading
+   - `V.F. :` or `V. F. :` for `VF :`, and other versions first: `(VA : ... ; VF : ...)`
+   - `* [[Richard Darbois]] : Buzz l'Éclair` under a "Voix françaises" heading, or under "Version
+     française" or "Deuxième doublage français" inside a cast section
+   - `:{{doublage japonais|original|French}}` under a `;Character` line
+   - a table with a character column and a French column. Merged cells count for every row and column
+     they cover, and several French columns are several dubs. Without a French heading it is ignored.
+   An anime series without an article uses the article of the work it adapts (P144), often the manga.
    `VF et VQ : elle-même` means the actor dubs themself: credit the original actor.
 3. **How they are stored.** As `GuestStar` people, role `Neo (voix de Keanu Reeves)` (`voix d'` before a vowel), or
    `Woody (voix française)` when there is no original actor. That type plus that suffix identifies
@@ -46,7 +52,8 @@ On a film dubbed into French, show who voices whom, as people you can click, in 
 6. **Section.** Middleware adds one script tag to `/web/index.html` as it is served. No Jellyfin file
    changes. The script titles the guest row "Voix françaises" when every card in it is a voice.
 7. **Network.** One request at a time, `Retry-After` honoured, generic User-Agent. Results are cached
-   30 days, empty ones 7 days, failures never.
+   30 days, empty ones 7 days or until
+   the plugin is updated, failures never.
 8. **Settings.** On/off for the section, cache clearing. Admin only. No CDN scripts.
 
 ## Approaches for the section

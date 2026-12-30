@@ -15,8 +15,10 @@ internal static partial class WikitextCleaner
     private static readonly Dictionary<string, Func<string[], string>> _templates = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Doublage"] = parts => Argument(parts, "VF") is { Length: > 0 } names ? $"(VF : {names})" : string.Empty,
+        ["Doublage japonais"] = parts => parts.ElementAtOrDefault(2) is { Length: > 0 } names ? $"{parts[1]} (VF : {names})" : string.Empty,
+        ["Japonais"] = parts => Positional(parts).FirstOrDefault() ?? string.Empty,
         ["VF"] = _ => "VF",
-        ["Lien"] = parts => Positional(parts).FirstOrDefault() ?? Argument(parts, "fr") ?? string.Empty,
+        ["Lien"] = parts => Argument(parts, "texte") ?? Positional(parts).FirstOrDefault() ?? Argument(parts, "fr") ?? string.Empty,
         ["Langue"] = parts => Positional(parts).LastOrDefault() ?? string.Empty,
         ["Nobr"] = parts => Positional(parts).FirstOrDefault() ?? string.Empty,
         ["Nombre"] = parts => string.Join(' ', Positional(parts)),
@@ -34,9 +36,11 @@ internal static partial class WikitextCleaner
         var text = NoiseRegex().Replace(wikitext, string.Empty);
         text = LinkRegex().Replace(text, "$1");
         text = ResolveTemplates(text);
+        text = LineBreakRegex().Replace(text, ", ");
         text = TagRegex().Replace(text, string.Empty);
         text = QuotesOrBracesRegex().Replace(text, string.Empty);
-        return SpaceRegex().Replace(WebUtility.HtmlDecode(text), " ");
+        text = SpaceRegex().Replace(WebUtility.HtmlDecode(text), " ");
+        return DottedVersionRegex().Replace(text, "V$1");
     }
 
     private static string ResolveTemplates(string text)
@@ -77,6 +81,13 @@ internal static partial class WikitextCleaner
     // One line only: column templates wrap whole lists and must not swallow them.
     [GeneratedRegex(@"\{\{([^{}\n]*)\}\}", RegexOptions.None, 1000)]
     private static partial Regex TemplateRegex();
+
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex LineBreakRegex();
+
+    // "V. F. :" and "V.Q. :".
+    [GeneratedRegex(@"\bV\. ?([A-Z])\.(?=\s*(?::|et\b))", RegexOptions.None, 1000)]
+    private static partial Regex DottedVersionRegex();
 
     [GeneratedRegex(@"<[^<>\n]*>", RegexOptions.None, 1000)]
     private static partial Regex TagRegex();
