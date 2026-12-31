@@ -12,6 +12,7 @@ Une extension Jellyfin qui affiche les comédiens de doublage français des film
 
 - Ajoute les voix uniquement aux films et séries **dont la langue d'origine n'est pas le français** et qui ont une **piste audio française**.
 - Lit les crédits sur Wikipédia en français, pour les films en prises de vues réelles comme pour l'animation. Seul le doublage réalisé en France est pris en compte, pas celui du Québec.
+- Si un film n'a pas d'article en français, cherche ses voix dans les articles des comédiens de doublage. La liste peut alors être partielle.
 - Indique qui double qui : *Jean-Pierre Michaël, Neo (voix de Keanu Reeves)*, dans le même ordre que les acteurs.
 - S'exécute quand Jellyfin ajoute ou actualise un média, et une fois par jour pour toute la médiathèque.
 - Reprend le style des cartes d'acteurs du thème [SleekFin](https://github.com/varunaditya-plus/SleekFin) quand il est installé.

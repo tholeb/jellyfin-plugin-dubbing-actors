@@ -43,6 +43,13 @@ internal static partial class WikitextCleaner
         return DottedVersionRegex().Replace(text, "V$1");
     }
 
+    public static IEnumerable<string> Positional(string[] parts)
+        => parts.Skip(1).Where(part => part.Length > 0 && !part.Contains('=', StringComparison.Ordinal));
+
+    public static string? Argument(string[] parts, string name)
+        => parts.Select(part => part.Split('=', 2, StringSplitOptions.TrimEntries))
+            .FirstOrDefault(pair => pair.Length == 2 && pair[0] == name)?[1];
+
     private static string ResolveTemplates(string text)
     {
         // Innermost first, so nested templates are plain text when their parent is read.
@@ -64,13 +71,6 @@ internal static partial class WikitextCleaner
     }
 
     private static string WithName(string[] parts) => string.Join(' ', Positional(parts).Prepend(parts[0]));
-
-    private static IEnumerable<string> Positional(string[] parts)
-        => parts.Skip(1).Where(part => part.Length > 0 && !part.Contains('=', StringComparison.Ordinal));
-
-    private static string? Argument(string[] parts, string name)
-        => parts.Select(part => part.Split('=', 2, StringSplitOptions.TrimEntries))
-            .FirstOrDefault(pair => pair.Length == 2 && pair[0] == name)?[1];
 
     [GeneratedRegex(@"<!--.*?-->|<ref[^>]*/>|<ref[^>]*>.*?</ref>", RegexOptions.Singleline | RegexOptions.IgnoreCase, 1000)]
     private static partial Regex NoiseRegex();
