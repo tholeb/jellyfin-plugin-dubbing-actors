@@ -9,6 +9,14 @@
         "imageUrl": "https://raw.githubusercontent.com/tholeb/jellyfin-plugin-dubbing-actors/master/logo.png",
         "versions": [
             {
+                "version": "1.3.0.0",
+                "changelog": "Trouve les voix de films qui n'ont pas d'article en fran\u00e7ais sur Wikip\u00e9dia, \u00e0 partir des articles des com\u00e9diens de doublage. La liste peut alors \u00eatre partielle. Les m\u00e9dias rest\u00e9s sans voix sont recherch\u00e9s \u00e0 nouveau apr\u00e8s la mise \u00e0 jour.\n",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/tholeb/jellyfin-plugin-dubbing-actors/releases/download/1.3.0.0/dubbing-actors_1.3.0.0.zip",
+                "checksum": "ed019dc2255e18cdb88e4e39a48bdf63",
+                "timestamp": "2026-12-31T12:22:30Z"
+            },
+            {
                 "version": "1.2.0.0",
                 "changelog": "Trouve beaucoup plus de voix : lit les tableaux de Wikip\u00e9dia et d'autres pr\u00e9sentations courantes, surtout pour les s\u00e9ries et l'animation japonaise. Dans les r\u00e9glages, la liste des m\u00e9dias se trie, se groupe et se filtre, m\u00e8ne \u00e0 l'article consult\u00e9 et permet de relancer une recherche. Les m\u00e9dias rest\u00e9s sans voix sont recherch\u00e9s \u00e0 nouveau apr\u00e8s la mise \u00e0 jour.\n",
                 "targetAbi": "12.0.0.0",
